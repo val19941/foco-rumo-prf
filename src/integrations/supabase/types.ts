@@ -14,7 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      account_data: {
+        Row: {
+          payload: NonNullable<Json>
+          revision: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          payload: NonNullable<Json>
+          revision?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          payload?: NonNullable<Json>
+          revision?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

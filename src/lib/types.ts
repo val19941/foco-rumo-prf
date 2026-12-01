@@ -56,7 +56,17 @@ export interface Diary {
 
 export type SessionKind = "teoria" | "questoes" | "revisao";
 
+export type StudyMode = "estudo" | "descanso" | "interrupcao";
+export interface StudyPeriod { mode: StudyMode; startedAt: string; endedAt: string | null; }
+
 export interface Session {
+  endedAt?: string;
+  restMs?: number;
+  interruptionMs?: number;
+  studyMs?: number;
+  periods?: StudyPeriod[];
+  subjectName?: string;
+  topicName?: string;
   id: ID;
   startedAt: string;
   subjectId: ID | null;
@@ -126,6 +136,8 @@ export interface NotificationSettings {
 }
 
 export interface Settings {
+  subjectsPerDay?: number[];
+  dailySubjects?: Record<string, ID[]>;
   /** Minutes available per weekday, index = Date#getDay() (0 = domingo). */
   availability: number[];
   blockMin: number;
@@ -141,6 +153,9 @@ export interface Settings {
 }
 
 export interface ActiveStudy {
+  mode?: StudyMode;
+  endedAt?: string | null;
+  periods?: StudyPeriod[];
   subjectId: ID | null;
   topicId: ID | null;
   kind: SessionKind;

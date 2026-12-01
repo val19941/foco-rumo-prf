@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { uid } from "./dates";
+import { changeStudyMode, finishStudy } from "./study-timing";
 import { completeReview, markLearned, prioritizeAfterErrors, redistributeReviews } from "./review";
 import { createDefaultMed, createDefaultSettings, createSeedSubjects } from "./seed";
 import type {
@@ -55,6 +56,7 @@ export interface AppState extends AppData {
   resume: () => void;
   interrupt: () => void;
   cancelActive: () => void;
+  finishActive: () => void;
 
   markNotified: (key: string) => void;
   importData: (d: AppData) => void;
@@ -220,22 +222,21 @@ export const useApp = create<AppState>()(
           },
           pendingStudy: null,
         }),
-      begin: () =>
-        set((st) => (st.active ? { active: { ...st.active, startedAt: new Date().toISOString() } } : {})),
-      pause: () =>
-        set((st) =>
-          st.active && !st.active.pausedAt ? { active: { ...st.active, pausedAt: new Date().toISOString() } } : {},
-        ),
-      resume: () =>
-        set((st) => {
-          const a = st.active;
-          if (!a?.pausedAt) return {};
-          return {
-            active: { ...a, pausedAt: null, pausedMs: a.pausedMs + (Date.now() - new Date(a.pausedAt).getTime()) },
-          };
-        }),
-      interrupt: () =>
-        set((st) => (st.active ? { active: { ...st.active, interruptions: st.active.interruptions + 1 } } : {})),
+      begin: () => set((st) => {
+        if (!st.active || st.active.startedAt) return {};
+        const startedAt = new Date().toISOString();
+        return { active: { ...st.active, startedAt, mode: "estudo", periods: [{ mode: "estudo", startedAt, endedAt: null }] } };
+      }),
+      pause: () => set((st) => st.active ? { active: changeStudyMode(st.active, "descanso", new Date()) } : {}),
+      resume: () => set((st) => {
+        if (!st.active) return {};
+        const a = st.active;
+        const now = new Date();
+        if (a.endedAt) return { active: { ...a, endedAt: null, pausedAt: null, mode: "estudo", periods: [...(a.periods ?? []), { mode: "estudo", startedAt: now.toISOString(), endedAt: null }] } };
+        return { active: changeStudyMode(a, "estudo", now) };
+      }),
+      interrupt: () => set((st) => st.active ? { active: changeStudyMode(st.active, "interrupcao", new Date()) } : {}),
+      finishActive: () => set((st) => st.active ? { active: finishStudy(st.active, new Date()) } : {}),
       cancelActive: () => set({ active: null }),
 
       markNotified: (key) =>
