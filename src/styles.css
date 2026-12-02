@@ -65,6 +65,9 @@
 
 :root {
   --radius: 0.9rem;
+  --google-bg: #FFFFFF;
+  --google-border: #747775;
+  --google-text: #1F1F1F;
   --background: oklch(0.976 0.008 85);
   --foreground: oklch(0.24 0.03 230);
   --card: oklch(0.995 0.004 85);
@@ -116,6 +119,9 @@
 }
 
 .dark {
+  --google-bg: #131314;
+  --google-border: #8E918F;
+  --google-text: #E3E3E3;
   --background: oklch(0.2 0.02 230);
   --foreground: oklch(0.95 0.01 85);
   --card: oklch(0.24 0.025 230);
@@ -193,3 +199,6 @@
 @utility animate-pulse-ring {
   animation: pulse-ring 1.8s ease-out infinite;
 }
+
+.google-sign-in { background: var(--google-bg); border: 1px solid var(--google-border); color: var(--google-text); }
+.google-sign-in:hover { background: var(--google-bg); color: var(--google-text); }

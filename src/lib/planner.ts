@@ -94,7 +94,7 @@ function clamp01(n: number) {
 export interface PlanInput {
   subjects: Subject[];
   sessions: Session[];
-  settings: Pick<Settings, "availability" | "blockMin">;
+  settings: Pick<Settings, "availability" | "blockMin" | "subjectsPerDay" | "dailySubjects">;
   adjustments: Record<ID, PlanAdjust>;
   start: Date;
   now: Date;
@@ -172,8 +172,20 @@ export function generateWeekPlan(input: PlanInput): PlanBlock[] {
     const maxPerDay = Math.max(1, Math.ceil(slots / 3));
     const used = new Map<ID, number>();
     let prev: ID | null = null;
+    const wd = addDays(start, di).getDay();
+    const requested = settings.dailySubjects?.[String(wd)]?.filter(id => byId.has(id)) ?? [];
+    const limit = Math.max(1, Math.min(subjects.length, settings.subjectsPerDay?.[wd] ?? subjects.length));
+    const constrained = Boolean(settings.subjectsPerDay || requested.length);
+    const rankedDaily = [...scored].sort((a, b) => {
+      const aHave = blocks.filter(x => x.subjectId === a.id).length;
+      const bHave = blocks.filter(x => x.subjectId === b.id).length;
+      return aHave - bHave || b.score - a.score;
+    });
+    const dailyIds = requested.length ? requested : rankedDaily.slice(0, limit).map(x => x.id);
     for (let si = 0; si < slots; si++) {
-      const candidates = [...alloc.entries()].filter(([, n]) => n > 0);
+      const candidates: [ID, number][] = constrained
+        ? dailyIds.map(id => [id, slots - (used.get(id) ?? 0)])
+        : [...alloc.entries()].filter(([, n]) => n > 0);
       if (!candidates.length) break;
       const rank = (list: [ID, number][]) =>
         list.sort((a, b) => b[1] - a[1] || (scoreOf.get(b[0]) ?? 0) - (scoreOf.get(a[0]) ?? 0))[0];

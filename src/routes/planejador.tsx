@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Check, Play, RefreshCw, Wand2 } from "lucide-react";
+import { Check, Pencil, Play, RefreshCw, Wand2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PlanEditor } from "@/components/app/PlanEditor";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/app/ConfirmReplace";
 import { Bar, Empty, NumberField, PageHeader, Panel } from "@/components/app/kit";
 import { dayKey, fmt, fmtHours, fmtMinutes, parseDayKey, startOfDay, uid, WEEKDAYS_SHORT } from "@/lib/dates";
@@ -37,6 +39,8 @@ function PlannerPage() {
   const planStudy = useApp((s) => s.planStudy);
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [editing, setEditing] = useState<PlanBlock | null>(null);
+  const [dayConfig, setDayConfig] = useState(1);
   const today = dayKey(new Date());
   const days = plan ? [...new Set(plan.blocks.map((b) => b.date))].sort() : [];
   const [sel, setSel] = useState<string>(today);
@@ -122,6 +126,7 @@ function PlannerPage() {
                 >
                   <span className="text-[11px] font-medium opacity-80">{k === today ? "Hoje" : WEEKDAYS_SHORT[d.getDay()]}</span>
                   <span className="font-display text-lg font-bold">{fmt(d, "dd")}</span>
+                  <span className="text-[10px] opacity-80">{new Set(bs.map(b => b.subjectId)).size} matérias</span>
                   <span className="text-[10px] opacity-80">{done}/{bs.length}</span>
                 </button>
               );
@@ -129,6 +134,7 @@ function PlannerPage() {
           </div>
 
           <Panel title={fmt(parseDayKey(selected), "EEEE, dd/MM")}>
+            <p className="mb-3 text-sm text-muted-foreground">{[...new Set(dayBlocks.map(b => byId.get(b.subjectId)?.name))].filter(Boolean).join(" · ")}</p>
             {dayBlocks.length ? (
               <ul className="space-y-2">
                 {dayBlocks.map((b, i) => {
@@ -151,6 +157,7 @@ function PlannerPage() {
                           {fmtMinutes(b.minutes)}{t ? ` · ${t.name}` : ""}
                         </p>
                       </div>
+                      <Button size="icon" variant="ghost" aria-label="Editar bloco" title="Editar bloco" onClick={() => setEditing(b)}><Pencil /></Button>
                       {!b.done ? (
                         <Button
                           size="icon"
@@ -186,7 +193,7 @@ function PlannerPage() {
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-xs text-muted-foreground">Nenhuma disciplina passa de 25% da semana, e o planejador evita repetir a mesma disciplina em blocos seguidos.</p>
+            <p className="mt-3 text-xs text-muted-foreground">A distribuição automática busca variedade; suas escolhas diárias e edições manuais têm prioridade.</p>
           </Panel>
         </>
       ) : (
@@ -197,6 +204,26 @@ function PlannerPage() {
         />
       )}
 
+      <Panel title="Matérias por dia">
+        <div className="mb-4 flex flex-wrap gap-1">{[1,2,3,4,5,6,0].map(wd => <Button key={wd} size="sm" variant={dayConfig === wd ? "default" : "outline"} onClick={() => setDayConfig(wd)}>{WEEKDAYS_SHORT[wd]}</Button>)}</div>
+        <NumberField label="Quantidade de matérias" min={1} max={Math.max(1, subjects.length)} value={settings.subjectsPerDay?.[dayConfig] ?? 3} onChange={v => {
+          const counts = [...(settings.subjectsPerDay ?? [3,3,3,3,3,3,3])]; counts[dayConfig] = v;
+          const chosen = settings.dailySubjects?.[String(dayConfig)] ?? [];
+          setSettings({ subjectsPerDay: counts, dailySubjects: { ...settings.dailySubjects, [String(dayConfig)]: chosen.slice(0, v) } });
+        }} />
+        <p className="mt-3 mb-2 text-xs text-muted-foreground">Escolha as matérias ou deixe a seleção vazia para escolher por prioridade.</p>
+        <div className="grid gap-2 sm:grid-cols-2">{subjects.map(subject => {
+          const chosen = settings.dailySubjects?.[String(dayConfig)] ?? [];
+          const checked = chosen.includes(subject.id);
+          const count = settings.subjectsPerDay?.[dayConfig] ?? 3;
+          return <label key={subject.id} className="flex items-center gap-2 text-sm"><Checkbox checked={checked} disabled={!checked && chosen.length >= count} onCheckedChange={value => {
+            const ids = value ? [...chosen, subject.id] : chosen.filter(id => id !== subject.id);
+            setSettings({ subjectsPerDay: settings.subjectsPerDay ?? [3,3,3,3,3,3,3], dailySubjects: { ...settings.dailySubjects, [String(dayConfig)]: ids } });
+          }} />{subject.name}</label>;
+        })}</div>
+        <p className="mt-3 text-xs text-muted-foreground">Seleção válida para o próximo cronograma. Para mudar o atual, use o lápis no bloco.</p>
+      </Panel>
+      {editing ? <PlanEditor key={editing.id} block={editing} onClose={() => setEditing(null)} /> : null}
       <Panel title="Ordem de prioridade" action={<Link to="/prf" className="text-xs font-medium text-primary">Editar disciplinas</Link>}>
         <ol className="space-y-2">
           {ranking.map(({ s, final, p }, i) => (

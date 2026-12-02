@@ -31,10 +31,14 @@ use the editor.
 
 ## Project rules (FocusStudy)
 
-- All user data lives on the device in one persisted zustand store (`src/lib/store.ts`, localStorage key `focusstudy-v1`); no Lovable Cloud. Why: the brief requires local-first, private storage with JSON backup.
+- Keep a local-first Zustand working store and owner-partitioned device caches; signed-in accounts synchronize private snapshots with revision-checked writes in Lovable Cloud. Why: account switching must not expose or upload another user’s data, and concurrent edits must not silently overwrite newer data.
 - Pages render client-only via `<ClientOnly>` in `__root.tsx`. Why: state comes from localStorage, so SSR would hydrate-mismatch.
 - Business rules (spaced review, priority, weekly plan, analytics, advisor) are pure functions in `src/lib/*` covered by `src/test/rules.test.ts`; UI only calls them. Why: keeps rules testable and consistent across pages.
 - Seed data uses deterministic IDs; generate random IDs only inside handlers. Why: Workers forbid randomness at module scope.
 - The AI advisor (`src/lib/advisor.functions.ts`) receives only an aggregated study summary — never medication/dose data or notes — and its output is filtered for medication terms. Why: health data must stay private and the AI must not give medication advice.
 - `public/notifications-sw.js` is a notification-only worker (no fetch handler, no caching, scope `/notify/`). Why: Android Chrome shows local notifications only via a service worker; there is no offline/app-shell caching.
 - Insights are phrased as correlations from the user's own records and never attribute differences to the medication.
+
+- Study timing uses timestamped, mutually exclusive periods in `src/lib/study-timing.ts`; finalization closes the period before the diary. Why: study, rest and interruption durations remain accurate across reloads without counting form completion time.
+- Daily planner constraints and initial account-data merging are pure library functions. Why: requested subject counts and import rules need regression tests independent of UI.
+- A single root account provider owns auth transitions and synchronization; public pages remain available to guests. Why: optional sign-in must preserve the local-first workflow.

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Coffee, Flag, Pause, Play, Plus, X, Zap } from "lucide-react";
+import { Coffee, Flag, Pause, Play, TriangleAlert, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Chips, NumberField, PageHeader, Panel, Ring } from "@/components/app/kit";
 import { MedStatus } from "@/components/app/MedStatus";
 import { emptyDraft, SessionForm } from "@/components/app/SessionForm";
+import { CurrentHistory, StudyHistory } from "@/components/app/StudyHistory";
+import { clock, studyTimes } from "@/lib/study-timing";
 import { KIND_LABEL } from "@/lib/planner";
 import { notify } from "@/lib/notifications";
 import { useApp, useNow } from "@/lib/store";
@@ -26,27 +28,12 @@ export const Route = createFileRoute("/estudar")({
   component: StudyPage,
 });
 
-function elapsedMs(a: ActiveStudy, now: Date) {
-  if (!a.startedAt) return 0;
-  const end = a.pausedAt ? new Date(a.pausedAt).getTime() : now.getTime();
-  return Math.max(0, end - new Date(a.startedAt).getTime() - a.pausedMs);
-}
-
-function clock(ms: number) {
-  const s = Math.floor(ms / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = s % 60;
-  const mm = String(m).padStart(2, "0");
-  return h ? `${h}:${mm}:${String(ss).padStart(2, "0")}` : `${mm}:${String(ss).padStart(2, "0")}`;
-}
-
 function StudyPage() {
   const active = useApp((s) => s.active);
   const [finishing, setFinishing] = useState(false);
-  if (active && finishing) return <Finish active={active} onBack={() => setFinishing(false)} />;
+  if (active && (finishing || active.endedAt)) return <Finish active={active} onBack={() => setFinishing(false)} />;
   if (active) return <Running active={active} onFinish={() => setFinishing(true)} />;
-  return <Setup />;
+  return <div className="space-y-6"><Setup /><StudyHistory /></div>;
 }
 
 function Setup() {
@@ -122,10 +109,12 @@ function Running({ active, onFinish }: { active: ActiveStudy; onFinish: () => vo
   const now = useNow(1000);
   const subjects = useApp((s) => s.subjects);
   const breakMin = useApp((s) => s.settings.breakMin);
-  const { begin, pause, resume, interrupt, cancelActive } = useApp.getState();
+  const { begin, pause, resume, interrupt, finishActive, cancelActive } = useApp.getState();
   const subject = subjects.find((s) => s.id === active.subjectId);
   const topic = subject?.topics.find((t) => t.id === active.topicId);
-  const ms = elapsedMs(active, now);
+  const times = studyTimes(active, now);
+  const ms = times.estudo;
+  const mode = active.mode ?? (active.pausedAt ? "descanso" : "estudo");
   const target = active.targetMin * 60_000;
   const done = ms >= target;
   const notified = useRef(false);
@@ -173,28 +162,35 @@ function Running({ active, onFinish }: { active: ActiveStudy; onFinish: () => vo
         <Ring value={ms / target} size={230} stroke={14}>
           <span className="font-display text-5xl font-bold tabular text-foreground">{clock(ms)}</span>
           <span className="mt-1 text-sm text-muted-foreground">de {active.targetMin} min</span>
-          {active.pausedAt ? <span className="mt-2 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-foreground">Pausado</span> : null}
+          {active.pausedAt ? <span className="mt-2 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-foreground">{mode === "interrupcao" ? "Interrupção" : "Descanso"}</span> : null}
         </Ring>
         {done ? (
           <p className="mt-5 flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground">
             <Coffee className="h-4 w-4" /> Bloco concluído — pausa sugerida de {breakMin} min.
           </p>
         ) : null}
+        <div className="mt-5 grid w-full max-w-sm grid-cols-3 gap-2 text-xs">
+          <div className="text-primary">Estudo<p className="mt-1 text-lg font-semibold tabular" data-testid="study-time">{clock(times.estudo)}</p></div>
+          <div className="text-muted-foreground">Descanso<p className="mt-1 text-lg font-semibold tabular" data-testid="rest-time">{clock(times.descanso)}</p></div>
+          <div className="text-destructive">Interrupção<p className="mt-1 text-lg font-semibold tabular" data-testid="interruption-time">{clock(times.interrupcao)}</p></div>
+        </div>
         <div className="mt-6 grid w-full max-w-sm grid-cols-2 gap-2">
           {active.pausedAt ? (
             <Button className="h-12 rounded-xl" onClick={resume}><Play /> Retomar</Button>
           ) : (
-            <Button variant="secondary" className="h-12 rounded-xl" onClick={pause}><Pause /> Pausar</Button>
+            <Button variant="secondary" className="h-12 rounded-xl" onClick={pause}><Pause /> Descansar</Button>
           )}
-          <Button variant="outline" className="h-12 rounded-xl" onClick={() => { interrupt(); toast("Interrupção registrada"); }}>
-            <Plus /> Interrupção ({active.interruptions})
+          <Button variant="outline" className="h-12 rounded-xl text-destructive" disabled={mode === "interrupcao"} onClick={interrupt}>
+            <TriangleAlert /> Interrupção ({active.interruptions})
           </Button>
-          <Button className="col-span-2 h-12 rounded-xl" onClick={() => { if (!active.pausedAt) pause(); onFinish(); }}><Flag /> Finalizar sessão</Button>
+          <Button className="col-span-2 h-12 rounded-xl" onClick={() => { finishActive(); onFinish(); }}><Flag /> Finalizar sessão</Button>
         </div>
         <button type="button" className="mt-4 text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => { if (confirm("Descartar esta sessão sem salvar?")) cancelActive(); }}>
           Descartar sessão
         </button>
       </Panel>
+      <CurrentHistory />
+      <StudyHistory />
       <MedStatus compact />
     </div>
   );
@@ -206,7 +202,8 @@ function Finish({ active, onBack }: { active: ActiveStudy; onBack: () => void })
   const cancelActive = useApp((s) => s.cancelActive);
   const resume = useApp((s) => s.resume);
   const navigate = useNavigate();
-  const ms = elapsedMs(active, new Date());
+  const times = studyTimes(active, new Date(active.endedAt ?? Date.now()));
+  const ms = times.estudo;
   const startedAt = active.startedAt ?? active.preparedAt;
   const delay = Math.round((new Date(startedAt).getTime() - new Date(active.preparedAt).getTime()) / 60_000);
   const initial = {
@@ -218,6 +215,11 @@ function Finish({ active, onBack }: { active: ActiveStudy; onBack: () => void })
     startDelayMin: Math.max(0, delay),
     studiedMin: Math.max(1, Math.round(ms / 60_000)),
     interruptions: active.interruptions,
+    studyMs: ms,
+    restMs: times.descanso,
+    interruptionMs: times.interrupcao,
+    endedAt: active.endedAt ?? new Date().toISOString(),
+    periods: active.periods ?? [],
   };
   return (
     <div className="space-y-5">
@@ -229,7 +231,9 @@ function Finish({ active, onBack }: { active: ActiveStudy; onBack: () => void })
           lockTiming
           onCancel={() => { resume(); onBack(); }}
           onSubmit={(s) => {
-            addSession(s, active.blockId);
+            const subject = subjects.find(x => x.id === s.subjectId);
+            const topic = subject?.topics.find(x => x.id === s.topicId);
+            addSession({ ...s, subjectName: subject?.name ?? "Estudo livre", topicName: topic?.name ?? "Sem conteúdo específico" }, active.blockId);
             cancelActive();
             toast.success("Sessão salva", { description: "Revisões e indicadores foram atualizados." });
             void navigate({ to: "/" });

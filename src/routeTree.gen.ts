@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DadosRouteImport } from './routes/dados'
 import { Route as DesempenhoRouteImport } from './routes/desempenho'
 import { Route as DiarioRouteImport } from './routes/diario'
@@ -24,6 +25,11 @@ import { Route as PrfSubjectIdRouteImport } from './routes/prf.$subjectId'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DadosRoute = DadosRouteImport.update({
@@ -79,6 +85,7 @@ const PrfSubjectIdRoute = PrfSubjectIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/dados': typeof DadosRoute
   '/desempenho': typeof DesempenhoRoute
   '/diario': typeof DiarioRoute
@@ -92,6 +99,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/dados': typeof DadosRoute
   '/desempenho': typeof DesempenhoRoute
   '/diario': typeof DiarioRoute
@@ -106,6 +114,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/dados': typeof DadosRoute
   '/desempenho': typeof DesempenhoRoute
   '/diario': typeof DiarioRoute
@@ -121,6 +130,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/auth'
     | '/dados'
     | '/desempenho'
     | '/diario'
@@ -134,6 +144,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/auth'
     | '/dados'
     | '/desempenho'
     | '/diario'
@@ -147,6 +158,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/auth'
     | '/dados'
     | '/desempenho'
     | '/diario'
@@ -161,6 +173,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthRoute: typeof AuthRoute
   DadosRoute: typeof DadosRoute
   DesempenhoRoute: typeof DesempenhoRoute
   DiarioRoute: typeof DiarioRoute
@@ -180,6 +193,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dados': {
@@ -257,6 +277,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthRoute: AuthRoute,
   DadosRoute: DadosRoute,
   DesempenhoRoute: DesempenhoRoute,
   DiarioRoute: DiarioRoute,

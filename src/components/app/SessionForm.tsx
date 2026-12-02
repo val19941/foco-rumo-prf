@@ -135,9 +135,13 @@ export function SessionForm({
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
+            {lockTiming ? <p className="col-span-2 text-sm text-muted-foreground">Estudo: {d.studiedMin} min · descanso: {((d.restMs ?? 0) / 60000).toFixed(1)} min · interrupção: {((d.interruptionMs ?? 0) / 60000).toFixed(1)} min</p> : <>
             <NumberField label="Tempo p/ começar" suffix="min" value={d.startDelayMin} onChange={(v) => set("startDelayMin", v)} />
             <NumberField label="Tempo estudado" suffix="min" step={5} value={d.studiedMin} onChange={(v) => set("studiedMin", v)} />
             <NumberField label="Interrupções" value={d.interruptions} onChange={(v) => set("interruptions", v)} />
+            <NumberField label="Descanso" suffix="min" value={(d.restMs ?? 0) / 60000} onChange={v => set("restMs", v * 60000)} />
+            <NumberField label="Tempo interrompido" suffix="min" value={(d.interruptionMs ?? 0) / 60000} onChange={v => set("interruptionMs", v * 60000)} />
+            </>}
             <NumberField label="Questões resolvidas" value={d.questions} onChange={(v) => setD((x) => ({ ...x, questions: v, correct: Math.min(x.correct, v) }))} />
             <NumberField label="Acertos" value={d.correct} max={d.questions} onChange={(v) => set("correct", v)} />
             <div className="flex flex-col justify-end rounded-xl bg-primary-soft p-3">

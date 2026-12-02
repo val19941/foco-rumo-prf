@@ -12,12 +12,14 @@ import {
   Shield,
   Sparkles,
   Timer,
+  UserRound,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { pendingReviews } from "@/lib/review";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useAccount } from "./AccountProvider";
 import { useScheduler } from "./useScheduler";
 
 const NAV = [
@@ -31,6 +33,7 @@ const NAV = [
   { to: "/desempenho", label: "Meu Desempenho", icon: LineChart },
   { to: "/orientador", label: "Orientador de Estudos", icon: Sparkles },
   { to: "/dados", label: "Dados e ajustes", icon: Database },
+  { to: "/auth", label: "Minha conta", icon: UserRound },
 ] as const;
 
 const BOTTOM = [
@@ -46,6 +49,7 @@ function isActive(path: string, to: string) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   useScheduler();
+  const account = useAccount();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const subjects = useApp((s) => s.subjects);
   const active = useApp((s) => s.active);
@@ -79,12 +83,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <p className="px-3 text-[11px] leading-snug text-muted-foreground">Dados salvos apenas neste dispositivo.</p>
+        <p className="px-3 text-[11px] leading-snug text-muted-foreground">{account.user ? account.status : "Dados salvos neste dispositivo. Entre para sincronizar."}</p>
       </aside>
 
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/90 px-4 py-3 backdrop-blur lg:hidden">
           <Brand />
+          <Link to="/auth" aria-label={account.user ? "Minha conta" : "Entrar com Google"} className="flex items-center gap-1.5 text-xs font-medium text-primary"><UserRound className="size-4" />{account.user ? "Conta" : "Entrar"}</Link>
           {active ? (
             <Link to="/estudar" className="flex items-center gap-1.5 rounded-full bg-success px-3 py-1 text-xs font-semibold text-success-foreground">
               <span className="h-1.5 w-1.5 rounded-full bg-success-foreground" /> Sessão ativa

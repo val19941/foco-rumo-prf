@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { AccountProvider } from "@/components/app/AccountProvider";
 import { AppShell } from "@/components/app/AppShell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -138,9 +139,9 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Data lives in this device's storage, so pages render only in the browser. */}
       <ClientOnly fallback={<Splash />}>
-        <AppShell>
+        <AccountProvider><AppShell>
           <Outlet />
-        </AppShell>
+        </AppShell></AccountProvider>
         <Toaster position="top-center" richColors />
       </ClientOnly>
     </QueryClientProvider>
