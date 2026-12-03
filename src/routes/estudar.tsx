@@ -213,7 +213,7 @@ function Finish({ active, onBack }: { active: ActiveStudy; onBack: () => void })
     topicId: active.topicId,
     kind: active.kind,
     startDelayMin: Math.max(0, delay),
-    studiedMin: Math.max(1, Math.round(ms / 60_000)),
+    studiedMin: Number((ms / 60_000).toFixed(2)),
     interruptions: active.interruptions,
     studyMs: ms,
     restMs: times.descanso,

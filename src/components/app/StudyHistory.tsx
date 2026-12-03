@@ -1,5 +1,6 @@
 import { Coffee, Clock, Timer, TriangleAlert } from 'lucide-react';
 import { dayKey, fmt } from '@/lib/dates';
+import { useNow } from '@/lib/use-now';
 import { useApp } from '@/lib/store';
 import { clock, studyPeriods, studyTimes } from '@/lib/study-timing';
 import type { StudyPeriod } from '@/lib/types';
@@ -45,9 +46,12 @@ export function StudyHistory() {
 
 export function CurrentHistory() {
   const a = useApp(s => s.active);
-  const now = useApp(s => s.active?.endedAt);
+  const now = useNow(1000);
+  const subjects = useApp(s => s.subjects);
   if (!a?.startedAt) return null;
-  const date = new Date(now ?? Date.now());
+  const date = a.endedAt ? new Date(a.endedAt) : now;
+  const subject = subjects.find(s => s.id === a.subjectId);
+  const topic = subject?.topics.find(t => t.id === a.topicId);
   const totals = studyTimes(a, date);
-  return <section className="space-y-2"><h2 className="text-base font-semibold">Histórico desta sessão · {fmt(a.startedAt, 'dd/MM')}</h2><PeriodList periods={studyPeriods(a, date)} now={date} /><p className="text-xs text-muted-foreground">Estudo {clock(totals.estudo)} · descanso {clock(totals.descanso)} · interrupção {clock(totals.interrupcao)}</p></section>;
+  return <section className="space-y-2"><h2 className="text-base font-semibold">Histórico desta sessão · {fmt(a.startedAt, 'dd/MM')}</h2><p className="text-xs text-muted-foreground">{subject?.name ?? 'Estudo livre'}{topic ? ` · ${topic.name}` : ''}</p><PeriodList periods={a.periods ?? studyPeriods(a, date)} now={date} /><p className="text-xs text-muted-foreground">Estudo {clock(totals.estudo)} · descanso {clock(totals.descanso)} · interrupção {clock(totals.interrupcao)}</p></section>;
 }

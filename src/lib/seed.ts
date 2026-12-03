@@ -158,6 +158,8 @@ export function pickPreset(p: "ir" | "la") {
 export function createDefaultSettings(): Settings {
   return {
     availability: [120, 240, 240, 240, 240, 240, 180],
+    subjectsPerDay: [3, 3, 3, 3, 3, 3, 3],
+    dailySubjects: {},
     blockMin: 50,
     breakMin: 10,
     studyStartTime: "08:00",

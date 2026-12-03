@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/app/ConfirmReplace";
 import { Notice, NumberField, PageHeader, Panel } from "@/components/app/kit";
+import { useAccount } from "@/components/app/AccountProvider";
 import { buildBackup, downloadFile, parseBackup } from "@/lib/backup";
 import { dayKey } from "@/lib/dates";
 import { notificationsSupported, notify, requestNotificationPermission } from "@/lib/notifications";
@@ -34,6 +35,7 @@ interface InstallEvent extends Event {
 }
 
 function DataPage() {
+  const account = useAccount();
   const settings = useApp((s) => s.settings);
   const setSettings = useApp((s) => s.setSettings);
   const setAdjustments = useApp((s) => s.setAdjustments);
@@ -170,11 +172,11 @@ function DataPage() {
 
       <Panel title="Privacidade" action={<Lock className="h-4 w-4 text-muted-foreground" />}>
         <ul className="space-y-1.5 text-sm text-muted-foreground">
-          <li>• Todos os dados ficam salvos apenas neste dispositivo (armazenamento local do navegador).</li>
+          <li>• Sem login, os dados ficam neste dispositivo. Com login, uma cópia privada é sincronizada com sua conta, incluindo registros de medicação.</li>
           <li>• As análises usam somente os dados que você registrou.</li>
           <li>• A análise com IA é opcional e envia só um resumo agregado de estudos, sem dados de medicação.</li>
           <li>• Os períodos estimados de efeito são referências aproximadas para organizar os estudos, nunca garantia de desempenho ou orientação médica.</li>
-          <li>• Limpar os dados do navegador apaga as informações: faça backups periódicos.</li>
+          <li>• Limpar o navegador apaga a cópia local. Entre para recuperar dados já sincronizados; mantenha backups periódicos.</li>
         </ul>
       </Panel>
 
@@ -186,7 +188,7 @@ function DataPage() {
         open={pendingImport !== null}
         onOpenChange={(v) => !v && setPendingImport(null)}
         title="Substituir dados pelo backup?"
-        description={pendingImport ? `O backup tem ${pendingImport.subjects.length} disciplinas e ${pendingImport.sessions.length} sessões. Os dados atuais deste dispositivo serão substituídos.` : ""}
+        description={pendingImport ? `O backup tem ${pendingImport.subjects.length} disciplinas e ${pendingImport.sessions.length} sessões. Os dados atuais ${account.user ? "da conta e deste dispositivo" : "deste dispositivo"} serão substituídos.` : ""}
         confirmLabel="Importar"
         onConfirm={() => {
           if (pendingImport) importData(pendingImport);
@@ -198,7 +200,7 @@ function DataPage() {
         open={confirmReset}
         onOpenChange={setConfirmReset}
         title="Apagar todos os dados?"
-        description="Sessões, medicação, cronograma e ajustes serão apagados, e as disciplinas voltam ao padrão do edital. Exporte um backup antes, se quiser guardar."
+        description={`Sessões, medicação, cronograma e ajustes ${account.user ? "da conta e deste aparelho" : "deste aparelho"} serão apagados, e as disciplinas voltam ao padrão do edital. Exporte um backup antes, se quiser guardar.`}
         confirmLabel="Apagar tudo"
         onConfirm={() => {
           resetAll();
