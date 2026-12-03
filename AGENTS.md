@@ -42,3 +42,5 @@ use the editor.
 - Study timing uses timestamped, mutually exclusive periods in `src/lib/study-timing.ts`; finalization closes the period before the diary. Why: study, rest and interruption durations remain accurate across reloads without counting form completion time.
 - Daily planner constraints and initial account-data merging are pure library functions. Why: requested subject counts and import rules need regression tests independent of UI.
 - A single root account provider owns auth transitions and synchronization; public pages remain available to guests. Why: optional sign-in must preserve the local-first workflow.
+
+- Important reminders use a root-level persistent popup queue independent of OS permission; Web Audio unlocks only on user gestures. Why: iframe permission restrictions and autoplay must never hide in-app reminders, and Android owns system-notification sound and appearance.

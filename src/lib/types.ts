@@ -129,6 +129,7 @@ export interface PlanAdjust {
 }
 
 export interface NotificationSettings {
+  sound?: boolean;
   enabled: boolean;
   medication: boolean;
   study: boolean;

@@ -14,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AccountProvider } from "@/components/app/AccountProvider";
+import { NotificationPopup } from "@/components/app/NotificationPopup";
 import { AppShell } from "@/components/app/AppShell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -142,7 +143,8 @@ function RootComponent() {
         <AccountProvider><AppShell>
           <Outlet />
         </AppShell></AccountProvider>
-        <Toaster position="top-center" richColors />
+        <NotificationPopup />
+        <Toaster position="top-center" richColors duration={6000} closeButton />
       </ClientOnly>
     </QueryClientProvider>
   );

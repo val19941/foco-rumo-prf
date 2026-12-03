@@ -1,4 +1,6 @@
-import { toast } from "sonner";
+import { useNotificationPopup } from "./notification-popup";
+import { useApp } from "./store";
+import { playNotificationSound } from "./notification-sound";
 
 const SCOPE = "/notify/";
 
@@ -29,16 +31,20 @@ async function getWorker(): Promise<ServiceWorkerRegistration | null> {
   }
 }
 
-export async function requestNotificationPermission(): Promise<NotificationPermission | "unsupported"> {
+export async function requestNotificationPermission(): Promise<NotificationPermission | "unsupported" | "open-in-new-tab"> {
   if (!notificationsSupported()) return "unsupported";
-  const p = await Notification.requestPermission();
+  if (window.top !== window.self) return "open-in-new-tab";
+  let p: NotificationPermission;
+  try { p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission(); } catch { return "unsupported"; }
   if (p === "granted") await getWorker();
   return p;
 }
 
 /** Shows an in-app toast and, when permitted, a system notification. */
 export async function notify(title: string, body: string, opts: { tag?: string; url?: string } = {}) {
-  toast(title, { description: body });
+  useNotificationPopup.getState().add({ title, body, url: opts.url ?? "/", time: new Date().toISOString() });
+  const sound = useApp.getState().settings.notifications.sound !== false;
+  if (sound) void playNotificationSound();
   try {
     navigator.vibrate?.([120, 60, 120]);
   } catch {
@@ -51,13 +57,14 @@ export async function notify(title: string, body: string, opts: { tag?: string; 
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     data: { url: opts.url ?? "/" },
+    silent: document.visibilityState === "visible" || !sound,
   };
-  const reg = await getWorker();
-  if (reg?.active) {
-    await reg.showNotification(title, options);
-    return;
-  }
   try {
+    const reg = await getWorker();
+    if (reg?.active) {
+      await reg.showNotification(title, options);
+      return;
+    }
     new Notification(title, options);
   } catch {
     /* Some Android browsers only allow notifications through a worker. */

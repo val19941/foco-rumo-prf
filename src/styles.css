@@ -202,3 +202,7 @@
 
 .google-sign-in { background: var(--google-bg); border: 1px solid var(--google-border); color: var(--google-text); }
 .google-sign-in:hover { background: var(--google-bg); color: var(--google-text); }
+
+@keyframes notification-enter { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
+.notification-popup { animation: notification-enter 180ms ease-out; top: max(12px, env(safe-area-inset-top)); }
+@media (prefers-reduced-motion: reduce) { .notification-popup { animation: none; } }

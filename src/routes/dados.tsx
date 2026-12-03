@@ -10,6 +10,7 @@ import { Notice, NumberField, PageHeader, Panel } from "@/components/app/kit";
 import { useAccount } from "@/components/app/AccountProvider";
 import { buildBackup, downloadFile, parseBackup } from "@/lib/backup";
 import { dayKey } from "@/lib/dates";
+import { unlockNotificationSound } from "@/lib/notification-sound";
 import { notificationsSupported, notify, requestNotificationPermission } from "@/lib/notifications";
 import { buildReportPdf } from "@/lib/pdf";
 import { exportData, useApp } from "@/lib/store";
@@ -69,6 +70,8 @@ function DataPage() {
 
   const enableNotifications = async (on: boolean) => {
     if (!on) return setN({ enabled: false });
+    void unlockNotificationSound();
+    setN({ enabled: true });
     const p = await requestNotificationPermission();
     setPerm(p);
     if (p === "granted") {
@@ -77,8 +80,10 @@ function DataPage() {
     } else if (p === "unsupported") {
       setN({ enabled: true });
       toast("Este navegador não suporta notificações do sistema", { description: "Os avisos aparecerão dentro do app." });
+    } else if (p === "open-in-new-tab") {
+      toast("Avisos no app ativados", { description: "Para avisos do celular, abra o site em uma nova aba e permita as notificações." });
     } else {
-      toast.error("Permissão negada", { description: "Libere as notificações nas configurações do navegador." });
+      toast("Avisos no app ativados", { description: "Os avisos do celular estão bloqueados. Libere a permissão nas configurações do navegador." });
     }
   };
 
@@ -137,12 +142,14 @@ function DataPage() {
           <Row label="Ativar notificações" checked={n.enabled} onChange={(v) => void enableNotifications(v)} />
           <Row label="Fases estimadas da medicação e horários cadastrados" checked={n.medication} disabled={!n.enabled} onChange={(v) => setN({ medication: v })} />
           <Row label="Início dos estudos (blocos do dia)" checked={n.study} disabled={!n.enabled} onChange={(v) => setN({ study: v })} />
+          <Row label="Som próprio do FocusStudy" checked={n.sound !== false} onChange={v => { setN({ sound: v }); if (v) void unlockNotificationSound(); }} />
           <Row label="Revisões pendentes" checked={n.reviews} disabled={!n.enabled} onChange={(v) => setN({ reviews: v })} />
           <div className="flex items-center justify-between gap-3 pt-1">
-            <span className="text-xs text-muted-foreground">Permissão do navegador: {perm === "granted" ? "concedida" : perm === "denied" ? "negada" : perm === "unsupported" ? "não suportada" : "não solicitada"}</span>
-            <Button size="sm" variant="outline" className="rounded-xl" onClick={() => void notify("Teste do FocusStudy", "As notificações estão funcionando.")}>Testar</Button>
+            <span className="text-xs text-muted-foreground">Permissão do navegador: {perm === "granted" ? "concedida" : perm === "denied" ? "negada" : perm === "unsupported" ? "não suportada" : perm === "open-in-new-tab" ? "abra o site em outra aba" : "não solicitada"}</span>
+            <Button size="sm" variant="outline" className="rounded-xl" onClick={async () => { await unlockNotificationSound(); await notify("Seu aviso está pronto", "Este é o novo aviso do FocusStudy. Seus lembretes aparecerão aqui.", { url: "/dados" }); }}>Testar</Button>
           </div>
-          <Notice>Os avisos funcionam enquanto o app estiver aberto ou em segundo plano no celular. Se o navegador for fechado, os lembretes não são disparados.</Notice>
+          {perm !== "granted" ? <Button variant="outline" className="w-full" onClick={() => void enableNotifications(true)}>Permitir avisos do celular</Button> : null}
+          <Notice>O som próprio toca dentro do app após seu primeiro toque na tela; fora do app, o som e a aparência dependem do Android. Os avisos funcionam enquanto o app estiver aberto ou em segundo plano no celular. Se o navegador for fechado, os lembretes não são disparados.</Notice>
         </div>
       </Panel>
 

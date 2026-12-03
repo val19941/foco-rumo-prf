@@ -73,6 +73,12 @@ export function useScheduler() {
     };
     tick();
     const id = setInterval(tick, 20_000);
-    return () => clearInterval(id);
+    const unsubscribe = useApp.subscribe((state, prev) => {
+      if (state.settings.notifications !== prev.settings.notifications || state.plan !== prev.plan) tick();
+    });
+    const visible = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("focus", tick);
+    return () => { clearInterval(id); unsubscribe(); document.removeEventListener("visibilitychange", visible); window.removeEventListener("focus", tick); };
   }, []);
 }
