@@ -5,6 +5,7 @@ import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "rec
 import { Button } from "@/components/ui/button";
 import { Empty, Panel, Ring, Stat } from "@/components/app/kit";
 import { MedStatus } from "@/components/app/MedStatus";
+import { DashboardTips } from "@/components/app/DashboardTips";
 import { dashboard } from "@/lib/analytics";
 import { daysBetween, dayKey, fmt, fmtHours, fmtMinutes, pct } from "@/lib/dates";
 import { KIND_LABEL } from "@/lib/planner";
@@ -86,6 +87,8 @@ function Index() {
           ))}
         </div>
       </section>
+
+      <DashboardTips />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <MedStatus compact />

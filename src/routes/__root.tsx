@@ -16,6 +16,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AccountProvider } from "@/components/app/AccountProvider";
 import { NotificationPopup } from "@/components/app/NotificationPopup";
 import { AppShell } from "@/components/app/AppShell";
+import { ThemeProvider } from "@/components/app/ThemeProvider";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -140,11 +141,13 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Data lives in this device's storage, so pages render only in the browser. */}
       <ClientOnly fallback={<Splash />}>
+        <ThemeProvider>
         <AccountProvider><AppShell>
           <Outlet />
         </AppShell></AccountProvider>
         <NotificationPopup />
         <Toaster position="top-center" richColors duration={6000} closeButton />
+        </ThemeProvider>
       </ClientOnly>
     </QueryClientProvider>
   );

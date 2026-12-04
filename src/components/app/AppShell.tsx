@@ -21,6 +21,7 @@ import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useAccount } from "./AccountProvider";
 import { useScheduler } from "./useScheduler";
+import { ThemeToggle } from "./ThemeProvider";
 
 const NAV = [
   { to: "/", label: "Painel", icon: LayoutDashboard },
@@ -67,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-background lg:flex">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r bg-sidebar px-3 py-5 lg:flex">
         <Brand />
+        <ThemeToggle />
         <nav className="mt-6 flex flex-1 flex-col gap-0.5 overflow-y-auto">
           {NAV.map((n) => (
             <Link
@@ -87,9 +89,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/90 px-4 py-3 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b bg-background/90 px-4 py-3 backdrop-blur lg:hidden">
           <Brand />
+          <div className="ml-auto flex items-center gap-2">
           <Link to="/auth" aria-label={account.user ? "Minha conta" : "Entrar com Google"} className="flex items-center gap-1.5 text-xs font-medium text-primary"><UserRound className="size-4" />{account.user ? "Conta" : "Entrar"}</Link>
+          <ThemeToggle compact />
+          </div>
           {active ? (
             <Link to="/estudar" className="flex items-center gap-1.5 rounded-full bg-success px-3 py-1 text-xs font-semibold text-success-foreground">
               <span className="h-1.5 w-1.5 rounded-full bg-success-foreground" /> Sessão ativa
