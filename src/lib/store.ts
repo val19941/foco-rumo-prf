@@ -4,7 +4,6 @@ import { uid } from "./dates";
 import { changeStudyMode, finishStudy } from "./study-timing";
 import { completeReview, markLearned, prioritizeAfterErrors, redistributeReviews } from "./review";
 import { createDefaultMed, createDefaultSettings, createSeedSubjects } from "./seed";
-import { completePrfSubjects } from "./prf-catalog";
 import type {
   ActiveStudy,
   AppData,
@@ -29,7 +28,6 @@ export interface AppState extends AppData {
   deleteSession: (id: ID) => void;
 
   addSubject: (name: string) => ID;
-  completePrf: () => void;
   updateSubject: (id: ID, patch: Partial<Omit<Subject, "id" | "topics">>) => void;
   deleteSubject: (id: ID) => void;
   addTopic: (subjectId: ID, name: string) => void;
@@ -133,7 +131,6 @@ export const useApp = create<AppState>()(
         }),
       deleteSession: (id) => set((st) => ({ sessions: st.sessions.filter((s) => s.id !== id) })),
 
-      completePrf: () => set((st) => ({ subjects: completePrfSubjects(st.subjects) })),
       addSubject: (name) => {
         const id = uid();
         set((st) => ({

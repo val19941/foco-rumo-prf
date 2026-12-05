@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Lightbulb, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 const TIPS = [
@@ -14,13 +14,6 @@ const TIPS = [
   { title: "Medicação", text: "Registre suas tomadas e consulte a linha do tempo. As janelas de efeito são referências aproximadas, não garantias nem orientações médicas.", to: "/medicacao" },
   { title: "Dados e ajustes", text: "Ajuste metas e lembretes, teste o som dos avisos, exporte relatórios e salve ou restaure um backup dos seus dados.", to: "/dados" },
   { title: "Minha conta", text: "Entre com o Google para sincronizar seus registros privados entre aparelhos. Sem conta, você continua estudando com dados salvos neste dispositivo.", to: "/auth" },
-  { title: "Painel de evolução", text: "Acompanhe horas na semana e no mês, questões, acertos, conteúdos dominados, revisões pendentes, consistência e progresso em relação às suas metas.", to: "/" },
-  { title: "Histórico de estudo", text: "Consulte suas sessões por dia, horário, matéria e assunto. O histórico separa estudo e descanso e destaca em vermelho o tempo das interrupções.", to: "/estudar" },
-  { title: "Avisos e som", text: "Ative lembretes de estudo, revisão e medicação, teste o pop-up e escolha se quer o som próprio. Avisos fora do aplicativo dependem das permissões do celular.", to: "/dados" },
-  { title: "Backup e relatórios", text: "Exporte um backup JSON para guardar seus registros e importe quando precisar restaurá-los. Gere também um relatório PDF do seu acompanhamento.", to: "/dados" },
-  { title: "Metas e rotina", text: "Defina disponibilidade semanal, duração dos blocos e descansos, meta de horas, meta de acertos, data da prova e intervalos de revisão nos ajustes.", to: "/dados" },
-  { title: "Análise por IA", text: "Peça uma análise ao orientador usando somente um resumo dos estudos. Dados de medicação e notas pessoais não são enviados; nenhuma sugestão altera sua prescrição.", to: "/orientador" },
-  { title: "Modo noturno", text: "Alterne entre aparência clara e noturna pelo botão de lua ou sol. Sua escolha fica salva neste aparelho, sem alterar seus registros de estudo.", to: "/" },
 ] as const;
 
 const MESSAGES = [
@@ -34,14 +27,6 @@ const MESSAGES = [
 export function DashboardTips() {
   const [index, setIndex] = useState(0);
   const [messageIndex, setMessageIndex] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      setIndex((i) => (i + 1) % TIPS.length);
-      setMessageIndex((i) => (i + 1) % MESSAGES.length);
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, []);
   const tip = TIPS[index] ?? TIPS[0];
 
   return (

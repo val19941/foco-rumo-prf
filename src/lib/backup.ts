@@ -3,7 +3,6 @@ import type { AppData } from "./types";
 
 const scale = z.number().min(0).max(10);
 const topic = z.object({
-  selected: z.boolean().optional(),
   id: z.string(),
   name: z.string(),
   subtopics: z.array(z.object({ id: z.string(), name: z.string(), done: z.boolean() })),

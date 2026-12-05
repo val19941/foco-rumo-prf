@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, ListPlus, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import { fmt, fmtMinutes } from "@/lib/dates";
 import { priorityScore, subjectStats } from "@/lib/planner";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { completePrfSubjects, PRF_EDITAL_URL, PRF_GUIDE_URL } from "@/lib/prf-catalog";
 
 export const Route = createFileRoute("/prf/")({
   head: () => ({
@@ -39,8 +38,6 @@ function PrfPage() {
   const subjects = useApp((s) => s.subjects);
   const sessions = useApp((s) => s.sessions);
   const addSubject = useApp((s) => s.addSubject);
-  const completePrf = useApp((s) => s.completePrf);
-  const hasMissingContent = JSON.stringify(completePrfSubjects(subjects)) !== JSON.stringify(subjects);
   const [name, setName] = useState("");
   const now = new Date();
   const topics = subjects.flatMap((s) => s.topics);
@@ -51,10 +48,7 @@ function PrfPage() {
       <PageHeader title="Preparação PRF" subtitle={`${subjects.length} disciplinas · ${started}/${topics.length} conteúdos iniciados`} />
       <Panel>
         <Bar value={topics.length ? started / topics.length : 0} />
-        <div className="mt-3 space-y-3">
-          <p className="text-xs text-muted-foreground">Referência: PRF 2021 · <a href={PRF_GUIDE_URL} target="_blank" rel="noreferrer" className="text-primary underline">Guia Qconcursos</a> · <a href={PRF_EDITAL_URL} target="_blank" rel="noreferrer" className="text-primary underline">Edital oficial</a>. Resoluções e legislação conforme esse edital, não como lista de normas vigentes. Inglês e espanhol são alternativas de língua estrangeira.</p>
-          {hasMissingContent ? <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" onClick={() => { completePrf(); toast.success("Conteúdos PRF 2021 incluídos; seu progresso foi preservado"); }}><ListPlus /> Completar conteúdos PRF 2021</Button> : <p className="text-xs font-medium text-success">Conteúdos PRF 2021 incluídos</p>}
-        </div>
+        <p className="mt-2 text-xs text-muted-foreground">Edite as disciplinas conforme o edital vigente. O peso no edital influencia o planejador e a ordem de prioridade.</p>
       </Panel>
 
       <ul className="grid gap-3 sm:grid-cols-2">
