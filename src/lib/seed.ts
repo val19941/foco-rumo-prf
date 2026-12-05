@@ -1,4 +1,5 @@
 import type { MedProfile, Settings, Subject, Topic } from "./types";
+import { completePrfSubjects } from "./prf-catalog";
 
 function topic(id: string, name: string, subs: string[] = []): Topic {
   return {
@@ -34,7 +35,7 @@ function subject(
 
 /** Initial PRF disciplines. Deterministic IDs (no randomness at module scope). */
 export function createSeedSubjects(): Subject[] {
-  return [
+  return completePrfSubjects([
     subject("portugues", "Língua Portuguesa", 5, 3, [
       ["Interpretação de texto", ["Compreensão", "Inferência", "Tipologia textual"]],
       ["Ortografia e acentuação"],
@@ -120,7 +121,7 @@ export function createSeedSubjects(): Subject[] {
       ["Decreto 1.171/94"],
       ["Lei de Acesso à Informação"],
     ]),
-  ];
+  ]);
 }
 
 export const MED_PRESETS = {

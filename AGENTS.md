@@ -47,3 +47,4 @@ use the editor.
 - A client-only root ThemeProvider applies semantic dark tokens and stores the appearance separately from account snapshots. Why: device appearance persists without changing or synchronizing study records.
 - DashboardTips keeps module explanations and motivation in a presentation-only section with existing route links. Why: guidance must not alter study rules or personal records.
 - Topic checklist selection is optional and independent of learnedAt and review scheduling; retain existing subtopic done values. Why: selecting content must preserve prior study progress and remain compatible with older backups.
+- Keep the verified PRF syllabus in a static catalog and merge it additively with deterministic IDs; existing accounts opt in through the PRF page. Why: new accounts get complete content without silently restoring items an existing user deleted or overwriting study progress.
