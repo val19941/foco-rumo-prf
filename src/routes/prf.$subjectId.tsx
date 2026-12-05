@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/app/ConfirmReplace";
 import { Empty, PageHeader, Panel, Scale, Stat } from "@/components/app/kit";
 import { fmt, fmtMinutes } from "@/lib/dates";
@@ -125,19 +126,21 @@ function SubjectPage() {
 }
 
 function TopicRow({ subject, topic }: { subject: Subject; topic: Topic }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [sub, setSub] = useState("");
   const { updateTopic, deleteTopic, addSubtopic, toggleSubtopic, deleteSubtopic, markTopicLearned } = useApp.getState();
   const done = topic.subtopics.filter((s) => s.done).length;
   return (
     <li className="rounded-xl border">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 p-3 text-left">
+      <div className="flex items-center gap-3 p-3">
+        <Checkbox checked={topic.selected === true} onCheckedChange={(checked) => updateTopic(subject.id, topic.id, { selected: checked === true })} aria-label={`Selecionar tópico: ${topic.name}`} />
+      <Button type="button" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Detalhes de ${topic.name}`} className="h-auto min-w-0 flex-1 justify-start gap-3 whitespace-normal p-0 text-left hover:bg-transparent">
         <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", topic.learnedAt ? "bg-success text-success-foreground" : "bg-muted text-muted-foreground")}>
           {topic.learnedAt ? <Check className="h-4 w-4" /> : <BookOpen className="h-3.5 w-3.5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{topic.name}</p>
-          <p className="truncate text-[11px] text-muted-foreground">
+          <p className="break-words text-sm font-semibold">{topic.name}</p>
+          <p className="text-[11px] text-muted-foreground">
             {stageLabel(topic)}
             {topic.nextReview ? ` · próxima ${fmt(topic.nextReview, "dd/MM")}` : ""}
             {topic.subtopics.length ? ` · ${done}/${topic.subtopics.length} subtópicos` : ""}
@@ -145,7 +148,8 @@ function TopicRow({ subject, topic }: { subject: Subject; topic: Topic }) {
           </p>
         </div>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-      </button>
+      </Button>
+      </div>
       {open ? (
         <div className="space-y-3 border-t p-3">
           <Input value={topic.name} onChange={(e) => updateTopic(subject.id, topic.id, { name: e.target.value })} className="h-10 rounded-xl" aria-label="Nome do tópico" />
@@ -153,11 +157,11 @@ function TopicRow({ subject, topic }: { subject: Subject; topic: Topic }) {
             <ul className="space-y-1">
               {topic.subtopics.map((s) => (
                 <li key={s.id} className="flex items-center gap-2">
-                  <button type="button" onClick={() => toggleSubtopic(subject.id, topic.id, s.id)} className={cn("flex h-5 w-5 items-center justify-center rounded-md border", s.done ? "border-primary bg-primary text-primary-foreground" : "border-input")} aria-label={s.done ? "Desmarcar" : "Marcar"}>
-                    {s.done ? <Check className="h-3 w-3" /> : null}
-                  </button>
-                  <span className={cn("flex-1 text-sm", s.done && "text-muted-foreground line-through")}>{s.name}</span>
-                  <button type="button" onClick={() => deleteSubtopic(subject.id, topic.id, s.id)} className="p-1 text-muted-foreground" aria-label="Excluir subtópico"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1">
+                    <Checkbox checked={s.done} onCheckedChange={() => toggleSubtopic(subject.id, topic.id, s.id)} aria-label={`Selecionar subtópico: ${s.name}`} />
+                    <span className={cn("min-w-0 flex-1 break-words text-sm", s.done && "text-muted-foreground line-through")}>{s.name}</span>
+                  </label>
+                  <Button type="button" variant="ghost" size="icon" onClick={() => deleteSubtopic(subject.id, topic.id, s.id)} className="shrink-0 text-muted-foreground" aria-label={`Excluir subtópico: ${s.name}`}><Trash2 className="size-3.5" /></Button>
                 </li>
               ))}
             </ul>

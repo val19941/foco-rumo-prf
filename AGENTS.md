@@ -46,3 +46,4 @@ use the editor.
 - Important reminders use a root-level persistent popup queue independent of OS permission; Web Audio unlocks only on user gestures. Why: iframe permission restrictions and autoplay must never hide in-app reminders, and Android owns system-notification sound and appearance.
 - A client-only root ThemeProvider applies semantic dark tokens and stores the appearance separately from account snapshots. Why: device appearance persists without changing or synchronizing study records.
 - DashboardTips keeps module explanations and motivation in a presentation-only section with existing route links. Why: guidance must not alter study rules or personal records.
+- Topic checklist selection is optional and independent of learnedAt and review scheduling; retain existing subtopic done values. Why: selecting content must preserve prior study progress and remain compatible with older backups.

@@ -12,6 +12,8 @@ export interface ReviewLog {
 }
 
 export interface Topic {
+  /** Checklist selection, independent of learning and review progress. */
+  selected?: boolean;
   id: ID;
   name: string;
   subtopics: Subtopic[];
