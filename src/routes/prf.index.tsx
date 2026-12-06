@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, ListPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { fmt, fmtMinutes } from "@/lib/dates";
 import { priorityScore, subjectStats } from "@/lib/planner";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { expandReferenceSubjects } from "@/lib/prf-catalog";
 
 export const Route = createFileRoute("/prf/")({
   head: () => ({
@@ -48,7 +49,13 @@ function PrfPage() {
       <PageHeader title="Preparação PRF" subtitle={`${subjects.length} disciplinas · ${started}/${topics.length} conteúdos iniciados`} />
       <Panel>
         <Bar value={topics.length ? started / topics.length : 0} />
-        <p className="mt-2 text-xs text-muted-foreground">Edite as disciplinas conforme o edital vigente. O peso no edital influencia o planejador e a ordem de prioridade.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Base de estudo de referência: confira os assuntos e as versões das leis no edital da sua prova. O peso no edital influencia o planejador e a ordem de prioridade.</p>
+        <Button variant="outline" className="mt-3 whitespace-normal text-left" onClick={() => {
+          const state = useApp.getState();
+          const subjects = expandReferenceSubjects(state.subjects);
+          useApp.setState({ subjects });
+          toast.success("Assuntos de referência adicionados; seus registros foram mantidos");
+        }}><ListPlus />Adicionar assuntos de referência</Button>
       </Panel>
 
       <ul className="grid gap-3 sm:grid-cols-2">

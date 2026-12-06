@@ -12,6 +12,7 @@ export interface ReviewLog {
 }
 
 export interface Topic {
+  checklistDone?: boolean;
   id: ID;
   name: string;
   subtopics: Subtopic[];
