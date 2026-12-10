@@ -9,6 +9,7 @@ import { buildAdvisorSummary, localRecommendations, mentionsMedication, type Rec
 import { getAiAdvice, type AiAdvice } from "@/lib/advisor.functions";
 import { fmtMinutes, startOfDay, uid } from "@/lib/dates";
 import { generateWeekPlan } from "@/lib/planner";
+import { assignSelectedContent } from "@/lib/content-selection";
 import { useApp } from "@/lib/store";
 import type { Focus, ID, PlanAdjust, PlanBlock } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -98,7 +99,7 @@ function AdvisorPage() {
     ai?.ajustes.forEach((a, i) => {
       if (aiSel.has(i)) adjustments[a.disciplinaId] = { factor: a.fator, focus: a.foco };
     });
-    const blocks = generateWeekPlan({
+    const blocks = assignSelectedContent(generateWeekPlan({
       subjects,
       sessions,
       settings: { availability: settings.availability, blockMin },
@@ -106,7 +107,7 @@ function AdvisorPage() {
       start: startOfDay(new Date()),
       now: new Date(),
       idFactory: uid,
-    });
+    }), subjects, settings.selectedContentIds);
     if (!blocks.length) {
       toast.error("Sem tempo disponível no planejador.");
       return;

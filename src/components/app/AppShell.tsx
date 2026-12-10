@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   BookOpenCheck,
   CalendarDays,
+  ClipboardList,
   Database,
   LayoutDashboard,
   LineChart,
@@ -32,6 +33,7 @@ const NAV = [
   { to: "/prf", label: "Preparação PRF", icon: Shield },
   { to: "/diario", label: "Diário de Concentração", icon: NotebookPen },
   { to: "/desempenho", label: "Meu Desempenho", icon: LineChart },
+  { to: "/pratica-desempenho", label: "Prática e Desempenho", icon: ClipboardList },
   { to: "/orientador", label: "Orientador de Estudos", icon: Sparkles },
   { to: "/dados", label: "Dados e ajustes", icon: Database },
   { to: "/auth", label: "Minha conta", icon: UserRound },

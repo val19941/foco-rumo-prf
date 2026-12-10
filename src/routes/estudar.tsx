@@ -1,18 +1,22 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Coffee, Flag, Pause, Play, TriangleAlert, X, Zap } from "lucide-react";
+import { ChevronDown, Coffee, Flag, Pause, Play, TriangleAlert, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StudyContentPicker } from "@/components/app/ContentSelectionTree";
 import { Chips, NumberField, PageHeader, Panel, Ring } from "@/components/app/kit";
 import { MedStatus } from "@/components/app/MedStatus";
 import { emptyDraft, SessionForm } from "@/components/app/SessionForm";
 import { CurrentHistory, StudyHistory } from "@/components/app/StudyHistory";
 import { clock, studyTimes } from "@/lib/study-timing";
 import { KIND_LABEL } from "@/lib/planner";
+import { REVIEW_MODALITY_LABEL } from "@/lib/review";
 import { notify } from "@/lib/notifications";
+import { contentIdsForTarget, studyContentRefs } from "@/lib/content-selection";
 import { useApp, useNow } from "@/lib/store";
-import type { ActiveStudy, ID, SessionKind } from "@/lib/types";
+import type { ActiveStudy, ID, ReviewModality, SessionKind, StudyContentRef } from "@/lib/types";
 
 export const Route = createFileRoute("/estudar")({
   head: () => ({
@@ -39,17 +43,60 @@ function StudyPage() {
 function Setup() {
   const subjects = useApp((s) => s.subjects);
   const pending = useApp((s) => s.pendingStudy);
-  const blockMin = useApp((s) => s.settings.blockMin);
+  const settings = useApp((s) => s.settings);
+  const blockMin = settings.blockMin;
+  const setSettings = useApp((s) => s.setSettings);
   const prepare = useApp((s) => s.prepare);
   const begin = useApp((s) => s.begin);
   const [subjectId, setSubjectId] = useState<ID | null>(pending?.subjectId ?? subjects[0]?.id ?? null);
-  const [topicId, setTopicId] = useState<ID | null>(pending?.topicId ?? null);
+  const [selectionEdited, setSelectionEdited] = useState(false);
+  const [selectedContentIds, setSelectedContentIds] = useState<ID[]>(() => pending
+    ? pending.contents?.length
+      ? pending.contents.map((content) => content.subtopicId ?? content.topicId)
+      : contentIdsForTarget(subjects, pending)
+    : settings.studySelectedContentIds ?? []);
   const [kind, setKind] = useState<SessionKind>(pending?.kind ?? "teoria");
+  const [reviewModality, setReviewModality] = useState<ReviewModality>();
   const [minutes, setMinutes] = useState(pending?.minutes ?? blockMin);
-  const subject = subjects.find((s) => s.id === subjectId);
+  const pendingSubject = subjects.find((item) => item.id === pending?.subjectId);
+  const selectedContents = studyContentRefs(subjects, selectedContentIds);
+  const pendingSnapshot: StudyContentRef | null = pending?.subjectId && pending.topicId
+    ? {
+        subjectId: pending.subjectId,
+        subjectName: pendingSubject?.name ?? "Disciplina removida",
+        topicId: pending.topicId,
+        topicName: pendingSubject?.topics.find((item) => item.id === pending.topicId)?.name ?? "Tópico removido",
+        subtopicId: pending.subtopicId ?? null,
+        subtopicName: pending.subtopicName ?? null,
+      }
+    : null;
+  const contents = pending && !selectionEdited
+    ? pending.contents?.length ? pending.contents : selectedContents.length ? selectedContents : pendingSnapshot ? [pendingSnapshot] : []
+    : selectedContents;
+  const primaryContent = contents.find((content) => content.subjectId === subjectId);
+  const topicId = primaryContent?.topicId ?? (pending && !selectionEdited ? pending.topicId : null);
+  const subtopicId = primaryContent?.subtopicId ?? (pending && !selectionEdited ? pending.subtopicId : null);
+  const subtopicName = primaryContent?.subtopicName ?? (pending && !selectionEdited ? pending.subtopicName : undefined);
+
+  const updateContentSelection = (ids: ID[]) => {
+    setSelectionEdited(true);
+    setSelectedContentIds(ids);
+    setSettings({ studySelectedContentIds: ids });
+  };
 
   const go = (direct: boolean) => {
-    prepare({ subjectId, topicId, kind, blockId: pending?.blockId ?? null, targetMin: minutes });
+    setSettings({ studySelectedContentIds: selectedContentIds });
+    prepare({
+      subjectId,
+      topicId,
+      ...(subtopicId !== null && subtopicId !== undefined ? { subtopicId } : {}),
+      ...(subtopicName ? { subtopicName } : {}),
+      contents,
+      kind,
+      ...(kind === "revisao" && reviewModality ? { reviewModality } : {}),
+      blockId: pending?.blockId ?? null,
+      targetMin: minutes,
+    });
     if (direct) begin();
   };
 
@@ -57,14 +104,14 @@ function Setup() {
     <div className="space-y-5">
       <PageHeader title="Modo estudo" subtitle="Escolha o que vai estudar e comece com uma meta pequena." />
       {pending?.blockId ? (
-        <p className="rounded-xl bg-primary-soft px-3 py-2 text-sm text-primary">Bloco do planejador selecionado. Ao concluir, ele será marcado como feito.</p>
+        <p className="rounded-xl bg-primary-soft px-3 py-2 text-sm text-primary">Bloco do planejador selecionado{pending.subtopicName ? `: ${pendingSubject?.name ?? "Disciplina"} › ${pendingSubject?.topics.find((item) => item.id === pending.topicId)?.name ?? "Tópico"} › ${pending.subtopicName}` : ""}. Ao concluir, ele será marcado como feito.</p>
       ) : null}
       <Panel>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Disciplina</label>
-              <Select value={subjectId ?? "livre"} onValueChange={(v) => { setSubjectId(v === "livre" ? null : v); setTopicId(null); }}>
+              <Select value={subjectId ?? "livre"} onValueChange={(v) => setSubjectId(v === "livre" ? null : v)}>
                 <SelectTrigger className="h-11 rounded-xl"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="livre">Estudo livre</SelectItem>
@@ -74,18 +121,41 @@ function Setup() {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Conteúdo</label>
-              <Select value={topicId ?? "none"} onValueChange={(v) => setTopicId(v === "none" ? null : v)} disabled={!subject}>
-                <SelectTrigger className="h-11 rounded-xl"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Sem conteúdo específico</SelectItem>
-                  {subject?.topics.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <StudyContentPicker subjects={subjects} selectedContentIds={selectedContentIds} onChange={updateContentSelection} />
             </div>
           </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Atividade</label>
-            <Chips<SessionKind> value={kind} onChange={setKind} options={(["teoria", "questoes", "revisao"] as const).map((k) => ({ value: k, label: KIND_LABEL[k] }))} />
+            <Chips<SessionKind> value={kind} onChange={setKind} options={[
+              { value: "teoria", label: KIND_LABEL.teoria },
+              { value: "questoes", label: KIND_LABEL.questoes },
+              {
+                value: "revisao",
+                label: <span className="relative">
+                  <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-full top-1/2 mr-px size-2.5 -translate-y-1/2" />
+                  {KIND_LABEL.revisao}
+                </span>,
+                wrap: (button) => (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild aria-label={kind === "revisao" && reviewModality ? `Revisão: ${REVIEW_MODALITY_LABEL[reviewModality]}` : "Revisão"}>
+                      {button}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" sideOffset={3} aria-label="Modalidade de revisão" className="p-0.5">
+                      <DropdownMenuRadioGroup value={kind === "revisao" ? (reviewModality ?? "") : ""}>
+                        {(["teorica", "flashcards"] as const).map((modality) => (
+                          <DropdownMenuRadioItem key={modality} value={modality} className="py-0.5 pl-6 pr-1.5 text-xs" onSelect={() => {
+                            setReviewModality(modality);
+                            setKind("revisao");
+                          }}>
+                            {REVIEW_MODALITY_LABEL[modality]}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ),
+              },
+            ]} />
           </div>
           <NumberField label="Duração do bloco" suffix="min" step={5} min={5} max={180} value={minutes} onChange={setMinutes} />
           <div className="grid gap-2 sm:grid-cols-2">
@@ -211,6 +281,8 @@ function Finish({ active, onBack }: { active: ActiveStudy; onBack: () => void })
     startedAt,
     subjectId: active.subjectId,
     topicId: active.topicId,
+    ...(active.subtopicId !== undefined ? { subtopicId: active.subtopicId } : {}),
+    ...(active.subtopicName ? { subtopicName: active.subtopicName } : {}),
     kind: active.kind,
     startDelayMin: Math.max(0, delay),
     studiedMin: Number((ms / 60_000).toFixed(2)),
@@ -233,7 +305,13 @@ function Finish({ active, onBack }: { active: ActiveStudy; onBack: () => void })
           onSubmit={(s) => {
             const subject = subjects.find(x => x.id === s.subjectId);
             const topic = subject?.topics.find(x => x.id === s.topicId);
-            addSession({ ...s, subjectName: subject?.name ?? "Estudo livre", topicName: topic?.name ?? "Sem conteúdo específico" }, active.blockId);
+            addSession({
+              ...s,
+              subjectName: subject?.name ?? "Estudo livre",
+              topicName: topic?.name ?? "Sem conteúdo específico",
+              ...(active.contents ? { contents: active.contents } : {}),
+              ...(s.kind === "revisao" && active.reviewModality ? { reviewModality: active.reviewModality } : {}),
+            }, active.blockId);
             cancelActive();
             toast.success("Sessão salva", { description: "Revisões e indicadores foram atualizados." });
             void navigate({ to: "/" });

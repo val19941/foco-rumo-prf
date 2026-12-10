@@ -46,6 +46,78 @@ describe('Matérias por dia', () => {
     expect(blocks).toHaveLength(4);
     expect([...new Set(blocks.map(b => b.subjectId))].sort()).toEqual(['portugues','transito']);
   });
+  it('respeita cotas semanais por prioridade com a configuração padrão de matérias por dia', () => {
+    const data = freshAccountData(); const start = time(0); let n = 0;
+    const subjects = data.subjects.slice(0, 5).map((subject, index) => ({
+      ...subject,
+      importance: index === 0 ? 5 : 1,
+      difficulty: index === 0 ? 5 : 1,
+      mastery: index === 0 ? 0 : 10,
+      topics: index === 0 ? [] : subject.topics.map(topic => ({ ...topic, lastReview: start.toISOString() })),
+    }));
+    const blocks = generateWeekPlan({
+      subjects,
+      sessions: [],
+      settings: { ...data.settings, availability: [240,240,240,240,240,240,240], blockMin: 60 },
+      adjustments: {},
+      now: start,
+      start,
+      idFactory: () => String(n++),
+    });
+    const counts = new Map<string, number>();
+    for (const block of blocks) counts.set(block.subjectId, (counts.get(block.subjectId) ?? 0) + 1);
+    expect(blocks).toHaveLength(28);
+    for (const day of new Set(blocks.map(block => block.date))) {
+      const dayBlocks = blocks.filter(block => block.date === day);
+      expect(new Set(dayBlocks.map(block => block.subjectId)).size).toBe(3);
+      for (let i = 1; i < dayBlocks.length; i++) expect(dayBlocks[i]!.subjectId).not.toBe(dayBlocks[i - 1]!.subjectId);
+    }
+    expect(counts.get(subjects[0]!.id)).toBeGreaterThan(Math.min(...counts.values()));
+  });
+  it('mantém as cotas prioritárias e preenche a semana quando há poucas disciplinas', () => {
+    const data = freshAccountData(); const start = time(0); let n = 0;
+    const subjects = data.subjects.slice(0, 3).map((subject, index) => ({
+      ...subject,
+      importance: index === 0 ? 5 : 1,
+      difficulty: index === 0 ? 5 : 1,
+      mastery: index === 0 ? 0 : 10,
+      topics: index === 0 ? [] : subject.topics.map(topic => ({ ...topic, lastReview: start.toISOString() })),
+    }));
+    const blocks = generateWeekPlan({
+      subjects,
+      sessions: [],
+      settings: { ...data.settings, availability: [240,240,240,240,240,240,240], blockMin: 60 },
+      adjustments: {},
+      now: start,
+      start,
+      idFactory: () => String(n++),
+    });
+    const counts = new Map<string, number>();
+    for (const block of blocks) counts.set(block.subjectId, (counts.get(block.subjectId) ?? 0) + 1);
+    expect(blocks).toHaveLength(28);
+    expect([...counts.keys()].sort()).toEqual(subjects.map(subject => subject.id).sort());
+    expect(counts.get(subjects[0]!.id)).toBeGreaterThan(Math.max(counts.get(subjects[1]!.id) ?? 0, counts.get(subjects[2]!.id) ?? 0));
+    for (const day of new Set(blocks.map(block => block.date))) {
+      const dayBlocks = blocks.filter(block => block.date === day);
+      expect(dayBlocks.every(block => block.subjectId !== null)).toBe(true);
+      expect(new Set(dayBlocks.map(block => block.subjectId)).size).toBe(3);
+    }
+  });
+  it('usa as disciplinas disponíveis quando há menos do que a meta diária', () => {
+    const data = freshAccountData(); const start = time(0); let n = 0;
+    const blocks = generateWeekPlan({
+      subjects: data.subjects.slice(0, 2),
+      sessions: [],
+      settings: { ...data.settings, availability: [240,240,240,240,240,240,240], blockMin: 60 },
+      adjustments: {},
+      now: start,
+      start,
+      days: 1,
+      idFactory: () => String(n++),
+    });
+    expect(blocks).toHaveLength(4);
+    expect(new Set(blocks.map(block => block.subjectId)).size).toBe(2);
+  });
 });
 
 describe('Conta e backup', () => {

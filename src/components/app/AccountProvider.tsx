@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 import { exportData, useApp } from '@/lib/store';
 import { parseBackup } from '@/lib/backup';
-import { freshAccountData, mergeInitialData, needsInitialMerge } from '@/lib/account-data';
+import { freshAccountData, mergeInitialData, mergeQuestionRecords, needsInitialMerge, upgradeAccountCatalog } from '@/lib/account-data';
 import type { AppData } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 
@@ -35,7 +35,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [retry, setRetry] = useState(0);
   const identity = useRef<string | null>(null);
   const saveRef = useRef<() => Promise<void>>(async () => {});
-  const resolveRef = useRef<(choice: 'local' | 'remote') => Promise<void>>(async () => {});
+  const resolveRef = useRef<(choice: 'local' | 'remote' | 'mergeQuestions') => Promise<void>>(async () => {});
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -99,7 +99,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
       const existing = readCache(owner);
       const candidate = existing?.data ?? (owner === 'guest' ? freshAccountData() : readCache('guest')?.data ?? (previous === 'guest' ? current : freshAccountData()));
-      cache = existing ?? { data: previous === owner ? current : candidate, revision: 0, dirty: true };
+      const upgradedCandidate = upgradeAccountCatalog(candidate);
+      const catalogChanged = JSON.stringify(upgradedCandidate) !== JSON.stringify(candidate);
+      cache = existing
+        ? { ...existing, data: upgradedCandidate, dirty: existing.dirty || catalogChanged }
+        : { data: upgradeAccountCatalog(previous === owner ? current : candidate), revision: 0, dirty: true };
       if (!user) {
         if (previous !== owner) useApp.getState().importData(cache.data);
         localStorage.setItem('focusstudy-owner', owner);
@@ -115,12 +119,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         if (row) {
           const validated = parseBackup(JSON.stringify({ app: 'FocusStudy', exportedAt: '', data: row.payload }));
           if (!validated.ok) throw new Error('Invalid account data');
+          const upgradedRemote = upgradeAccountCatalog(validated.data);
+          const remoteCatalogChanged = JSON.stringify(upgradedRemote) !== JSON.stringify(validated.data);
           if (existing?.dirty && row.revision !== existing.revision) {
             blocked = true; setConflict(true); setStatus('Há alterações em outro aparelho');
           } else if (!existing && needsInitialMerge(cache.data)) {
             cache = { data: mergeInitialData(validated.data, cache.data), revision: row.revision, dirty: true };
           } else if (!existing?.dirty) {
-            cache = { data: validated.data, revision: row.revision, dirty: false };
+            cache = { data: upgradedRemote, revision: row.revision, dirty: remoteCatalogChanged };
           }
         }
         useApp.getState().importData(cache.data);
@@ -146,12 +152,29 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       resolveRef.current = async choice => {
         const { data: row, error } = await supabase.from('account_data').select('payload, revision').eq('user_id', user.id).maybeSingle();
         if (!alive || error || !row) { setStatus('Não foi possível verificar a conta'); return; }
+        const remote = parseBackup(JSON.stringify({ app: 'FocusStudy', exportedAt: '', data: row.payload }));
+        if (!remote.ok) return;
         if (choice === 'remote') {
-          const result = parseBackup(JSON.stringify({ app: 'FocusStudy', exportedAt: '', data: row.payload }));
-          if (!result.ok) return;
-          cache = { data: result.data, revision: row.revision, dirty: false };
+          cache = { data: remote.data, revision: row.revision, dirty: false };
           unsubscribe(); useApp.getState().importData(cache.data);
           writeCache(owner, cache); setRetry(x => x + 1);
+        } else if (choice === 'mergeQuestions') {
+          const deletedQuestionRecordIds = [...new Set([...(remote.data.deletedQuestionRecordIds ?? []), ...(cache.data.deletedQuestionRecordIds ?? [])])];
+          const questionRecords = mergeQuestionRecords(
+            remote.data.questionRecords ?? [],
+            cache.data.questionRecords ?? [],
+            new Set(deletedQuestionRecordIds),
+          );
+          cache = {
+            ...cache,
+            data: { ...cache.data, questionRecords, deletedQuestionRecordIds },
+            revision: row.revision,
+            dirty: true,
+          };
+          blocked = false;
+          useApp.getState().importData(cache.data);
+          writeCache(owner, cache);
+          await save();
         } else {
           cache = { ...cache, revision: row.revision, dirty: true };
           blocked = false; await save();
@@ -174,7 +197,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   };
   return <AccountContext.Provider value={{ user, status, busy, sync: async () => { setRetry(x => x + 1); }, signOut }}>
     {busy ? <div className="flex min-h-64 items-center justify-center text-sm text-muted-foreground">Carregando seus dados…</div> : <>
-      {conflict && <div className="mb-4 border-b bg-accent p-4 text-sm"><p className="font-semibold">Os dados foram alterados em outro aparelho.</p><p className="mt-1">Escolha qual cópia manter. A cópia deste aparelho permanece guardada até você decidir.</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => { void resolveRef.current('remote'); }}>Usar dados da conta</Button><Button size="sm" variant="outline" onClick={() => { void resolveRef.current('local'); }}>Enviar dados deste aparelho</Button></div></div>}
+      {conflict && <div className="mb-4 border-b bg-accent p-4 text-sm"><p className="font-semibold">Os dados foram alterados em outro aparelho.</p><p className="mt-1">Escolha qual cópia manter. A cópia deste aparelho permanece guardada até você decidir.</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => { void resolveRef.current('remote'); }}>Usar dados da conta</Button><Button size="sm" variant="outline" onClick={() => { void resolveRef.current('local'); }}>Enviar dados deste aparelho</Button><Button size="sm" variant="outline" onClick={() => { void resolveRef.current('mergeQuestions'); }}>Mesclar registros de questões</Button></div></div>}
       {children}
     </>}
   </AccountContext.Provider>;

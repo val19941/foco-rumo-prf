@@ -24,6 +24,7 @@ import { emptyDraft, SessionForm } from "@/components/app/SessionForm";
 import { accuracyOf, avg, byHour, bySubject, dailySeries, insights, lastSessions, sleepVsProductivity } from "@/lib/analytics";
 import { fmt, fmtMinutes } from "@/lib/dates";
 import { KIND_LABEL } from "@/lib/planner";
+import { REVIEW_MODALITY_LABEL } from "@/lib/review";
 import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/desempenho")({
@@ -197,7 +198,7 @@ function PerformancePage() {
             {history.map((s) => (
               <li key={s.id} className="flex items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{s.subjectId ? (names.get(s.subjectId) ?? "—") : "Estudo livre"} <span className="font-normal text-muted-foreground">· {KIND_LABEL[s.kind]}</span></p>
+                  <p className="truncate text-sm font-semibold">{s.subjectId ? (names.get(s.subjectId) ?? "—") : "Estudo livre"} <span className="font-normal text-muted-foreground">· {s.kind === "revisao" && s.reviewModality ? REVIEW_MODALITY_LABEL[s.reviewModality] : KIND_LABEL[s.kind]}</span></p>
                   <p className="truncate text-xs text-muted-foreground">
                     {fmt(s.startedAt, "dd/MM HH:mm")} · {fmtMinutes(s.studiedMin)} · começar {s.startDelayMin} min · {s.interruptions} interr. · {s.questions ? `${s.correct}/${s.questions} (${Math.round((s.correct / s.questions) * 100)}%)` : "sem questões"} · sono {s.sleep} · ansiedade {s.anxiety} · cansaço {s.fatigue}
                   </p>

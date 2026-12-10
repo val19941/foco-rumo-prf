@@ -96,7 +96,7 @@ export function SessionForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Disciplina</label>
-              <Select value={d.subjectId ?? "livre"} onValueChange={(v) => setD((x) => ({ ...x, subjectId: v === "livre" ? null : v, topicId: null }))}>
+              <Select value={d.subjectId ?? "livre"} onValueChange={(v) => setD(({ subtopicId: _subtopicId, subtopicName: _subtopicName, ...x }) => ({ ...x, subjectId: v === "livre" ? null : v, topicId: null }))}>
                 <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="livre">Estudo livre</SelectItem>
@@ -106,7 +106,7 @@ export function SessionForm({
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">Conteúdo</label>
-              <Select value={d.topicId ?? "none"} onValueChange={(v) => set("topicId", v === "none" ? null : v)} disabled={!subject}>
+              <Select value={d.topicId ?? "none"} onValueChange={(v) => setD(({ subtopicId: _subtopicId, subtopicName: _subtopicName, ...x }) => ({ ...x, topicId: v === "none" ? null : v }))} disabled={!subject}>
                 <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Opcional" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Sem conteúdo específico</SelectItem>

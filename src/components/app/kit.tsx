@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 
@@ -90,22 +90,27 @@ export function NumberField({ label, value, onChange, min = 0, max, suffix, step
   );
 }
 
-export function Chips<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function Chips<T extends string>({ options, value, onChange }: {
+  options: { value: T; label: ReactNode; wrap?: (button: ReactElement) => ReactNode }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
   return (
     <div className="flex flex-wrap gap-2">
-      {options.map((o) => (
-        <button
-          key={o.value}
+      {options.map((o) => {
+        const button = <button
           type="button"
-          onClick={() => onChange(o.value)}
+          aria-pressed={o.wrap ? undefined : value === o.value}
+          onClick={o.wrap ? undefined : () => onChange(o.value)}
           className={cn(
             "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
             value === o.value ? "border-primary bg-primary text-primary-foreground" : "bg-background text-foreground hover:bg-muted",
           )}
         >
           {o.label}
-        </button>
-      ))}
+        </button>;
+        return <Fragment key={o.value}>{o.wrap ? o.wrap(button) : button}</Fragment>;
+      })}
     </div>
   );
 }

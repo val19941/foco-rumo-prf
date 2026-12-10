@@ -2,8 +2,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { uid } from "./dates";
 import { changeStudyMode, finishStudy } from "./study-timing";
-import { completeReview, markLearned, prioritizeAfterErrors, redistributeReviews } from "./review";
+import { markLearned, recordManualReview, recordManualStudy, recordManualSubtopicReview, redistributeReviews, syncSessionReviewProgress } from "./review";
 import { createDefaultMed, createDefaultSettings, createSeedSubjects } from "./seed";
+import { catalogTopicId, expandReferenceSubjects } from "./prf-catalog";
+import { upgradeAccountCatalog } from "./account-data";
 import type {
   ActiveStudy,
   AppData,
@@ -12,6 +14,7 @@ import type {
   MedProfile,
   Plan,
   PlanAdjust,
+  QuestionPerformanceRecord,
   Session,
   SessionKind,
   Settings,
@@ -21,11 +24,15 @@ import type {
 
 export interface AppState extends AppData {
   active: ActiveStudy | null;
-  pendingStudy: { subjectId: ID | null; topicId: ID | null; kind: SessionKind; blockId: ID | null; minutes: number } | null;
+  pendingStudy: { subjectId: ID | null; topicId: ID | null; subtopicId?: ID | null; subtopicName?: string; contents?: AppData["sessions"][number]["contents"]; kind: SessionKind; blockId: ID | null; minutes: number } | null;
   notified: Record<string, number>;
 
   addSession: (s: Omit<Session, "id">, blockId?: ID | null) => void;
+  updateSession: (id: ID, patch: Partial<Omit<Session, "id">>) => void;
   deleteSession: (id: ID) => void;
+  addQuestionRecord: (record: Omit<QuestionPerformanceRecord, "id" | "createdAt" | "updatedAt">) => ID;
+  updateQuestionRecord: (id: ID, patch: Partial<Omit<QuestionPerformanceRecord, "id" | "createdAt" | "updatedAt">>) => void;
+  deleteQuestionRecord: (id: ID) => void;
 
   addSubject: (name: string) => ID;
   updateSubject: (id: ID, patch: Partial<Omit<Subject, "id" | "topics">>) => void;
@@ -38,6 +45,7 @@ export interface AppState extends AppData {
   deleteSubtopic: (subjectId: ID, topicId: ID, subId: ID) => void;
   markTopicLearned: (subjectId: ID, topicId: ID) => void;
   reviewTopic: (subjectId: ID, topicId: ID, accuracy: number) => void;
+  reviewSubtopic: (subjectId: ID, topicId: ID, subtopicId: ID, accuracy: number) => void;
   redistribute: (subjectId: ID) => void;
 
   addDose: (takenAt: Date, note?: string) => void;
@@ -68,11 +76,19 @@ function initialData(): AppData {
     version: 1,
     subjects: createSeedSubjects(),
     sessions: [],
+    questionRecords: [],
     doses: [],
     med: createDefaultMed(),
     plan: null,
     settings: createDefaultSettings(),
+    deletedContentIds: [],
+    deletedSessionIds: [],
+    deletedQuestionRecordIds: [],
   };
+}
+
+function withTombstones(existing: string[] | undefined, ...ids: (ID | undefined)[]): ID[] {
+  return [...new Set([...(existing ?? []), ...ids.filter((id): id is ID => Boolean(id))])];
 }
 
 function mapTopic(subjects: Subject[], sid: ID, tid: ID, f: (t: Topic) => Topic): Subject[] {
@@ -106,30 +122,50 @@ export const useApp = create<AppState>()(
 
       addSession: (s, blockId) =>
         set((st) => {
-          const session: Session = { ...s, id: uid() };
-          const now = new Date(s.startedAt);
-          let subjects = st.subjects;
-          if (s.subjectId && s.topicId) {
-            const intervals = st.settings.reviewIntervals;
-            const accuracy = s.questions > 0 ? (s.correct / s.questions) * 100 : null;
-            subjects = mapTopic(subjects, s.subjectId, s.topicId, (t) => {
-              let next = t;
-              if (s.kind === "revisao" && t.learnedAt) {
-                next = completeReview(next, accuracy ?? s.diary.recall * 10, intervals, new Date());
-              } else {
-                next = markLearned(next, intervals, now);
-              }
-              if (accuracy !== null && s.questions >= 3) next = prioritizeAfterErrors(next, accuracy, new Date());
-              return next;
-            });
-          }
+          const session: Session = { ...s, id: uid(), reviewTracked: true };
+          const sessions = [...st.sessions, session];
+          const subjects = syncSessionReviewProgress(st.subjects, sessions, st.settings.reviewIntervals, st.questionRecords ?? []);
           const plan =
             blockId && st.plan
               ? { ...st.plan, blocks: st.plan.blocks.map((b) => (b.id === blockId ? { ...b, done: true } : b)) }
               : st.plan;
-          return { sessions: [...st.sessions, session], subjects, plan };
+          return { sessions, subjects, plan };
         }),
-      deleteSession: (id) => set((st) => ({ sessions: st.sessions.filter((s) => s.id !== id) })),
+      updateSession: (id, patch) => set((st) => {
+        const sessions = st.sessions.map((session) => session.id === id ? { ...session, ...patch, id, updatedAt: new Date().toISOString() } : session);
+        return { sessions, subjects: syncSessionReviewProgress(st.subjects, sessions, st.settings.reviewIntervals, st.questionRecords ?? []) };
+      }),
+      deleteSession: (id) => set((st) => {
+        const sessions = st.sessions.filter((session) => session.id !== id);
+        return {
+          sessions,
+          subjects: syncSessionReviewProgress(st.subjects, sessions, st.settings.reviewIntervals, st.questionRecords ?? []),
+          deletedSessionIds: withTombstones(st.deletedSessionIds, id),
+        };
+      }),
+      addQuestionRecord: (record) => {
+        const id = uid();
+        set((st) => {
+          const now = new Date().toISOString();
+          const questionRecords = [...(st.questionRecords ?? []), { ...record, id, createdAt: now, updatedAt: now }];
+          return { questionRecords, subjects: syncSessionReviewProgress(st.subjects, st.sessions, st.settings.reviewIntervals, questionRecords) };
+        });
+        return id;
+      },
+      updateQuestionRecord: (id, patch) => set((st) => {
+        const questionRecords = (st.questionRecords ?? []).map((record) => record.id === id
+          ? { ...record, ...patch, id, createdAt: record.createdAt, updatedAt: new Date().toISOString() }
+          : record);
+        return { questionRecords, subjects: syncSessionReviewProgress(st.subjects, st.sessions, st.settings.reviewIntervals, questionRecords) };
+      }),
+      deleteQuestionRecord: (id) => set((st) => {
+        const questionRecords = (st.questionRecords ?? []).filter((record) => record.id !== id);
+        return {
+          questionRecords,
+          deletedQuestionRecordIds: withTombstones(st.deletedQuestionRecordIds, id),
+          subjects: syncSessionReviewProgress(st.subjects, st.sessions, st.settings.reviewIntervals, questionRecords),
+        };
+      }),
 
       addSubject: (name) => {
         const id = uid();
@@ -144,6 +180,7 @@ export const useApp = create<AppState>()(
         set((st) => ({
           subjects: st.subjects.filter((s) => s.id !== id),
           plan: st.plan ? { ...st.plan, blocks: st.plan.blocks.filter((b) => b.subjectId !== id) } : null,
+          deletedContentIds: withTombstones(st.deletedContentIds, id),
         })),
       addTopic: (sid, name) =>
         set((st) => ({
@@ -152,9 +189,18 @@ export const useApp = create<AppState>()(
       updateTopic: (sid, tid, patch) =>
         set((st) => ({ subjects: mapTopic(st.subjects, sid, tid, (t) => ({ ...t, ...patch })) })),
       deleteTopic: (sid, tid) =>
-        set((st) => ({
-          subjects: st.subjects.map((s) => (s.id === sid ? { ...s, topics: s.topics.filter((t) => t.id !== tid) } : s)),
-        })),
+        set((st) => {
+          const topic = st.subjects.find((subject) => subject.id === sid)?.topics.find((item) => item.id === tid);
+          return {
+            subjects: st.subjects.map((s) => (s.id === sid ? { ...s, topics: s.topics.filter((t) => t.id !== tid) } : s)),
+            deletedContentIds: withTombstones(
+              st.deletedContentIds,
+              tid,
+              topic?.catalogId,
+              topic ? catalogTopicId(sid, topic.name) : undefined,
+            ),
+          };
+        }),
       addSubtopic: (sid, tid, name) =>
         set((st) => ({
           subjects: mapTopic(st.subjects, sid, tid, (t) => ({
@@ -163,29 +209,47 @@ export const useApp = create<AppState>()(
           })),
         })),
       toggleSubtopic: (sid, tid, subId) =>
-        set((st) => ({
+        set((st) => {
+          const doneUpdatedAt = new Date().toISOString();
+          return {
           subjects: mapTopic(st.subjects, sid, tid, (t) => ({
             ...t,
-            subtopics: t.subtopics.map((x) => (x.id === subId ? { ...x, done: !x.done } : x)),
+            subtopics: t.subtopics.map((x) => (x.id === subId ? { ...x, done: !x.done, doneUpdatedAt } : x)),
           })),
-        })),
+          };
+        }),
       deleteSubtopic: (sid, tid, subId) =>
-        set((st) => ({
-          subjects: mapTopic(st.subjects, sid, tid, (t) => ({
-            ...t,
-            subtopics: t.subtopics.filter((x) => x.id !== subId),
-          })),
-        })),
+        set((st) => {
+          const subtopic = st.subjects.find((subject) => subject.id === sid)?.topics.find((item) => item.id === tid)?.subtopics.find((item) => item.id === subId);
+          return {
+            subjects: mapTopic(st.subjects, sid, tid, (t) => ({
+              ...t,
+              subtopics: t.subtopics.filter((x) => x.id !== subId),
+            })),
+            deletedContentIds: withTombstones(st.deletedContentIds, subId, subtopic?.catalogId),
+          };
+        }),
       markTopicLearned: (sid, tid) =>
-        set((st) => ({
-          subjects: mapTopic(st.subjects, sid, tid, (t) => markLearned(t, st.settings.reviewIntervals, new Date())),
-        })),
+        set((st) => {
+          const now = new Date();
+          return { subjects: mapTopic(st.subjects, sid, tid, (t) => t.reviewProgress
+            ? recordManualStudy(t, st.settings.reviewIntervals, now, `manual-study:${uid()}`)
+            : markLearned(t, st.settings.reviewIntervals, now)) };
+        }),
       reviewTopic: (sid, tid, accuracy) =>
-        set((st) => ({
-          subjects: mapTopic(st.subjects, sid, tid, (t) =>
-            completeReview(t, accuracy, st.settings.reviewIntervals, new Date()),
-          ),
-        })),
+        set((st) => {
+          const now = new Date();
+          return { subjects: mapTopic(st.subjects, sid, tid, (t) => recordManualReview(t, accuracy, st.settings.reviewIntervals, now, `manual-review:${uid()}`)) };
+        }),
+      reviewSubtopic: (sid, tid, subId, accuracy) => set((st) => {
+        const now = new Date();
+        return { subjects: mapTopic(st.subjects, sid, tid, (topic) => ({
+          ...topic,
+          subtopics: topic.subtopics.map((subtopic) => subtopic.id === subId
+            ? recordManualSubtopicReview(subtopic, accuracy, st.settings.reviewIntervals, now, `manual-review:${uid()}`)
+            : subtopic),
+        })) };
+      }),
       redistribute: (sid) =>
         set((st) => ({
           subjects: st.subjects.map((s) => (s.id === sid ? redistributeReviews(s, new Date()) : s)),
@@ -248,15 +312,20 @@ export const useApp = create<AppState>()(
           return { notified: next };
         }),
       importData: (d) =>
-        set({
-          version: 1,
-          subjects: d.subjects,
-          sessions: d.sessions,
-          doses: d.doses,
-          med: { ...createDefaultMed(), ...d.med },
-          plan: d.plan,
-          settings: { ...createDefaultSettings(), ...d.settings },
-          active: null,
+        set(() => {
+          const normalized = upgradeAccountCatalog(d);
+          const deletedQuestionRecordIds = d.deletedQuestionRecordIds ?? [];
+          const questionRecords = (d.questionRecords ?? []).filter((record) => !deletedQuestionRecordIds.includes(record.id));
+          return {
+            ...normalized,
+            version: 1,
+            med: { ...createDefaultMed(), ...d.med },
+            settings: { ...createDefaultSettings(), ...d.settings },
+            questionRecords,
+            deletedQuestionRecordIds,
+            subjects: syncSessionReviewProgress(normalized.subjects, normalized.sessions, normalized.settings.reviewIntervals, questionRecords),
+            active: null,
+          };
         }),
       resetAll: () => set({ ...initialData(), active: null, pendingStudy: null, notified: {} }),
     }),
@@ -268,18 +337,30 @@ export const useApp = create<AppState>()(
         version: s.version,
         subjects: s.subjects,
         sessions: s.sessions,
+        questionRecords: s.questionRecords ?? [],
         doses: s.doses,
         med: s.med,
         plan: s.plan,
         settings: s.settings,
         active: s.active,
         notified: s.notified,
+        deletedContentIds: s.deletedContentIds,
+        deletedSessionIds: s.deletedSessionIds,
+        deletedQuestionRecordIds: s.deletedQuestionRecordIds,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<AppState>;
+        const deletedContentIds = p.deletedContentIds ?? [];
+        const deletedQuestionRecordIds = p.deletedQuestionRecordIds ?? [];
+        const deletedQuestionRecordSet = new Set(deletedQuestionRecordIds);
         return {
           ...current,
           ...p,
+          subjects: expandReferenceSubjects(p.subjects ?? current.subjects, deletedContentIds),
+          deletedContentIds,
+          deletedSessionIds: p.deletedSessionIds ?? [],
+          deletedQuestionRecordIds,
+          questionRecords: (p.questionRecords ?? []).filter((record) => !deletedQuestionRecordSet.has(record.id)),
           settings: { ...current.settings, ...(p.settings ?? {}) },
           med: { ...current.med, ...(p.med ?? {}) },
         };
@@ -293,10 +374,14 @@ export function exportData(s: AppState): AppData {
     version: 1,
     subjects: s.subjects,
     sessions: s.sessions,
+    questionRecords: s.questionRecords ?? [],
     doses: s.doses,
     med: s.med,
     plan: s.plan,
     settings: s.settings,
+    deletedContentIds: s.deletedContentIds ?? [],
+    deletedSessionIds: s.deletedSessionIds ?? [],
+    deletedQuestionRecordIds: s.deletedQuestionRecordIds ?? [],
   };
 }
 

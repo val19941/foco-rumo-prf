@@ -11,6 +11,19 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
   tanstackStart: {
+    router: {
+      routeTreeFileFooter: [
+        "import type { getRouter } from './router.tsx'",
+        "import type { startInstance } from './start.ts'",
+        "declare module '@tanstack/react-start' {",
+        "  interface Register {",
+        "    ssr: true",
+        "    router: Awaited<ReturnType<typeof getRouter>>",
+        "    config: Awaited<ReturnType<typeof startInstance.getOptions>>",
+        "  }",
+        "}",
+      ],
+    },
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },

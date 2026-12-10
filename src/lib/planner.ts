@@ -1,5 +1,13 @@
 import { addDays, dayKey, DAY_MS } from "./dates";
-import type { ID, PlanAdjust, PlanBlock, Session, SessionKind, Settings, Subject } from "./types";
+import type { ID, Plan, PlanAdjust, PlanBlock, Session, SessionKind, Settings, Subject } from "./types";
+
+export function appendPlanBlock(plan: Plan, block: PlanBlock): Plan {
+  const lastOrder = plan.blocks.reduce(
+    (last, current) => current.date === block.date ? Math.max(last, current.order) : last,
+    -1,
+  );
+  return { ...plan, blocks: [...plan.blocks, { ...block, order: lastOrder + 1 }] };
+}
 
 export interface SubjectStats {
   questions: number;
@@ -23,8 +31,10 @@ export function subjectStats(s: Subject, sessions: Session[]): SubjectStats {
     correct += x.correct;
     minutes += x.studiedMin;
     count++;
-    const t = new Date(x.startedAt).getTime();
-    if (last === null || t > last) last = t;
+    if (x.kind === "revisao") {
+      const t = new Date(x.startedAt).getTime();
+      if (last === null || t > last) last = t;
+    }
   }
   let next: number | null = null;
   for (const t of s.topics) {
@@ -102,25 +112,33 @@ export interface PlanInput {
   idFactory?: () => string;
 }
 
-/** Allocates blocks across subjects proportional to priority, capped so no subject dominates the week. */
+/** Allocates by priority, preserving the 25% target when feasible and filling all available slots. */
 export function allocateBlocks(scores: { id: ID; score: number }[], total: number): Map<ID, number> {
   const alloc = new Map<ID, number>();
-  const active = scores.filter((s) => s.score > 0);
-  if (!active.length || total <= 0) return alloc;
-  const cap = Math.max(1, Math.ceil(total * 0.25));
+  if (total <= 0) return alloc;
+  let active = scores.filter((s) => Number.isFinite(s.score) && s.score > 0);
+  if (!active.length) active = scores.filter((s) => Number.isFinite(s.score));
+  if (!active.length) return alloc;
+
+  // Four disciplines are needed for a 25% cap; with fewer, prioritize the weights and fill all slots.
+  const cap = active.length < 4
+    ? total
+    : Math.max(Math.floor(total * 0.25), Math.ceil(total / active.length));
+  for (const s of active) alloc.set(s.id, 0);
   let remaining = total;
   if (total >= active.length) {
     for (const s of active) alloc.set(s.id, 1);
     remaining -= active.length;
   }
   // Iteratively assign remaining blocks to the subject with the largest unmet share.
-  const sum = active.reduce((a, s) => a + s.score, 0);
+  const sum = active.reduce((a, s) => a + Math.max(0, s.score), 0);
   while (remaining > 0) {
     let best: { id: ID; deficit: number } | null = null;
     for (const s of active) {
       const have = alloc.get(s.id) ?? 0;
       if (have >= cap) continue;
-      const deficit = (s.score / sum) * total - have;
+      const share = sum > 0 ? Math.max(0, s.score) / sum : 1 / active.length;
+      const deficit = share * total - have;
       if (!best || deficit > best.deficit) best = { id: s.id, deficit };
     }
     if (!best) break;
@@ -137,7 +155,7 @@ function chooseKind(focus: PlanAdjust["focus"] | undefined, mastery: number, idx
   return idx % 2 === 0 ? "teoria" : "questoes";
 }
 
-/** Builds a week of study blocks, spreading disciplines and avoiding back-to-back repeats. */
+/** Builds a week of study blocks, applying weekly priority quotas within daily preferences. */
 export function generateWeekPlan(input: PlanInput): PlanBlock[] {
   const { subjects, sessions, settings, adjustments, start, now } = input;
   const days = input.days ?? 7;
@@ -160,43 +178,51 @@ export function generateWeekPlan(input: PlanInput): PlanBlock[] {
     .sort((a, b) => b.score - a.score);
 
   const alloc = allocateBlocks(scored, total);
+  const remaining = new Map(alloc);
   const scoreOf = new Map(scored.map((s) => [s.id, s.score]));
   const byId = new Map(subjects.map((s) => [s.id, s]));
   const topicCursor = new Map<ID, number>();
   const kindCursor = new Map<ID, number>();
+  const assigned = new Map<ID, number>();
 
   const blocks: PlanBlock[] = [];
   for (let di = 0; di < days; di++) {
     const date = dayKey(addDays(start, di));
     const slots = perDay[di] ?? 0;
     const maxPerDay = Math.max(1, Math.ceil(slots / 3));
+    const wd = addDays(start, di).getDay();
+    const requested = [...new Set(settings.dailySubjects?.[String(wd)]?.filter(id => byId.has(id)) ?? [])];
+    const limit = Math.max(1, Math.min(subjects.length, settings.subjectsPerDay?.[wd] ?? subjects.length));
+    // Treat subjectsPerDay as a goal: use remaining weekly quotas first, then fill the goal by priority.
+    const rankedDaily = [...scored].sort((a, b) =>
+      (remaining.get(b.id) ?? 0) - (remaining.get(a.id) ?? 0) ||
+      b.score - a.score ||
+      (assigned.get(a.id) ?? 0) - (assigned.get(b.id) ?? 0),
+    );
+    const dailyIds = requested.length ? requested : rankedDaily.slice(0, Math.min(limit, slots)).map(x => x.id);
     const used = new Map<ID, number>();
     let prev: ID | null = null;
-    const wd = addDays(start, di).getDay();
-    const requested = settings.dailySubjects?.[String(wd)]?.filter(id => byId.has(id)) ?? [];
-    const limit = Math.max(1, Math.min(subjects.length, settings.subjectsPerDay?.[wd] ?? subjects.length));
-    const constrained = Boolean(settings.subjectsPerDay || requested.length);
-    const rankedDaily = [...scored].sort((a, b) => {
-      const aHave = blocks.filter(x => x.subjectId === a.id).length;
-      const bHave = blocks.filter(x => x.subjectId === b.id).length;
-      return aHave - bHave || b.score - a.score;
-    });
-    const dailyIds = requested.length ? requested : rankedDaily.slice(0, limit).map(x => x.id);
     for (let si = 0; si < slots; si++) {
-      const candidates: [ID, number][] = constrained
-        ? dailyIds.map(id => [id, slots - (used.get(id) ?? 0)])
-        : [...alloc.entries()].filter(([, n]) => n > 0);
-      if (!candidates.length) break;
-      const rank = (list: [ID, number][]) =>
-        list.sort((a, b) => b[1] - a[1] || (scoreOf.get(b[0]) ?? 0) - (scoreOf.get(a[0]) ?? 0))[0];
-      const pick =
-        rank(candidates.filter(([id]) => id !== prev && (used.get(id) ?? 0) < maxPerDay)) ??
-        rank(candidates.filter(([id]) => id !== prev)) ??
-        rank(candidates);
-      if (!pick) break;
-      const [sid] = pick;
-      alloc.set(sid, (alloc.get(sid) ?? 1) - 1);
+      if (!dailyIds.length) break;
+      const unrepresented = dailyIds.filter((id) => !used.has(id));
+      const base = unrepresented.length && slots - si >= unrepresented.length ? unrepresented : dailyIds;
+      const rank = (ids: ID[]) => [...ids].sort((a, b) =>
+        (remaining.get(b) ?? 0) - (remaining.get(a) ?? 0) ||
+        (scoreOf.get(b) ?? 0) - (scoreOf.get(a) ?? 0) ||
+        (used.get(a) ?? 0) - (used.get(b) ?? 0) ||
+        (assigned.get(a) ?? 0) - (assigned.get(b) ?? 0),
+      )[0];
+      const available = base.filter((id) => (remaining.get(id) ?? 0) > 0);
+      const alternate = (ids: ID[]) => ids.filter((id) => id !== prev);
+      const underDailyCap = (ids: ID[]) => ids.filter((id) => (used.get(id) ?? 0) < maxPerDay);
+      const sid = rank(alternate(underDailyCap(available))) ??
+        rank(alternate(available)) ??
+        rank(underDailyCap(base)) ??
+        rank(base);
+      if (!sid) break;
+      remaining.set(sid, Math.max(0, (remaining.get(sid) ?? 0) - 1));
       used.set(sid, (used.get(sid) ?? 0) + 1);
+      assigned.set(sid, (assigned.get(sid) ?? 0) + 1);
       prev = sid;
       const subj = byId.get(sid);
       const topics = subj ? orderedTopics(subj) : [];

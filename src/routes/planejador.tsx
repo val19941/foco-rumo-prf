@@ -1,14 +1,17 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Check, Pencil, Play, RefreshCw, Wand2 } from "lucide-react";
+import { Check, Pencil, Play, Plus, RefreshCw, Trash2, Wand2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PlanEditor } from "@/components/app/PlanEditor";
+import { ContentSelectionTree } from "@/components/app/ContentSelectionTree";
+import { groupStudyContentLines } from "@/components/app/StudyHistory";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/app/ConfirmReplace";
 import { Bar, Empty, NumberField, PageHeader, Panel } from "@/components/app/kit";
-import { dayKey, fmt, fmtHours, fmtMinutes, parseDayKey, startOfDay, uid, WEEKDAYS_SHORT } from "@/lib/dates";
+import { addDays, dayKey, fmt, fmtHours, fmtMinutes, parseDayKey, startOfDay, uid, WEEKDAYS_SHORT } from "@/lib/dates";
 import { generateWeekPlan, KIND_LABEL, priorityScore, subjectStats } from "@/lib/planner";
+import { assignSelectedContent } from "@/lib/content-selection";
 import { pendingReviews } from "@/lib/review";
 import { useApp } from "@/lib/store";
 import type { PlanBlock } from "@/lib/types";
@@ -39,17 +42,21 @@ function PlannerPage() {
   const planStudy = useApp((s) => s.planStudy);
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
-  const [editing, setEditing] = useState<PlanBlock | null>(null);
+  const [deleteBlock, setDeleteBlock] = useState<PlanBlock | null>(null);
+  const [editing, setEditing] = useState<{ block: PlanBlock; addToPlan?: string } | null>(null);
   const [dayConfig, setDayConfig] = useState(1);
   const today = dayKey(new Date());
-  const days = plan ? [...new Set(plan.blocks.map((b) => b.date))].sort() : [];
+  const days = plan ? [...new Set([
+    ...Array.from({ length: 7 }, (_, i) => dayKey(addDays(parseDayKey(plan.startDate), i))),
+    ...plan.blocks.map((b) => b.date),
+  ])].sort() : [];
   const [sel, setSel] = useState<string>(today);
   const selected = days.includes(sel) ? sel : (days[0] ?? today);
   const byId = new Map(subjects.map((s) => [s.id, s]));
   const pend = pendingReviews(subjects, new Date()).length;
 
   const build = (): PlanBlock[] =>
-    generateWeekPlan({
+    assignSelectedContent(generateWeekPlan({
       subjects,
       sessions,
       settings,
@@ -57,7 +64,7 @@ function PlannerPage() {
       start: startOfDay(new Date()),
       now: new Date(),
       idFactory: uid,
-    });
+    }), subjects, settings.selectedContentIds);
 
   const apply = () => {
     const blocks = build();
@@ -107,6 +114,12 @@ function PlannerPage() {
         </Link>
       ) : null}
 
+      <ContentSelectionTree
+        subjects={subjects}
+        selectedContentIds={settings.selectedContentIds}
+        onChange={(selectedContentIds) => setSettings({ selectedContentIds })}
+      />
+
       {plan ? (
         <>
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
@@ -133,13 +146,31 @@ function PlannerPage() {
             })}
           </div>
 
-          <Panel title={fmt(parseDayKey(selected), "EEEE, dd/MM")}>
+          <Panel title={fmt(parseDayKey(selected), "EEEE, dd/MM")} action={
+            <Button size="sm" variant="outline" disabled={!subjects.length} onClick={() => setEditing({
+              addToPlan: plan.generatedAt,
+              block: {
+                id: uid(),
+                date: selected,
+                order: 0,
+                subjectId: subjects[0]!.id,
+                topicId: null,
+                minutes: settings.blockMin,
+                kind: "teoria",
+                done: false,
+              },
+            })}><Plus /> Adicionar matéria</Button>
+          }>
+            <p className="mb-1 text-sm text-muted-foreground">Total do dia · {fmtMinutes(dayBlocks.reduce((total, block) => total + block.minutes, 0))}</p>
             <p className="mb-3 text-sm text-muted-foreground">{[...new Set(dayBlocks.map(b => byId.get(b.subjectId)?.name))].filter(Boolean).join(" · ")}</p>
             {dayBlocks.length ? (
               <ul className="space-y-2">
                 {dayBlocks.map((b, i) => {
                   const s = byId.get(b.subjectId);
                   const t = s?.topics.find((x) => x.id === b.topicId);
+                  const subtopic = t?.subtopics.find((x) => x.id === b.subtopicId);
+                  const contentPath = [t?.name, b.subtopicName ?? subtopic?.name].filter(Boolean).join(" › ");
+                  const contentLines = b.contents?.length ? groupStudyContentLines(b.contents, s?.name) : null;
                   return (
                     <li key={b.id} className={cn("flex items-center gap-3 rounded-xl border p-3", b.done && "bg-muted/60")}>
                       <button
@@ -151,13 +182,17 @@ function PlannerPage() {
                         {b.done ? <Check className="h-4 w-4" /> : <span className="text-xs font-bold text-muted-foreground">{i + 1}</span>}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <p className={cn("truncate text-sm font-semibold", b.done && "line-through opacity-60")}>{s?.name ?? "Disciplina removida"}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          <span className={cn("mr-1 rounded px-1.5 py-0.5 text-[10px] font-semibold", b.kind === "questoes" ? "bg-accent text-accent-foreground" : "bg-secondary text-secondary-foreground")}>{KIND_LABEL[b.kind]}</span>
-                          {fmtMinutes(b.minutes)}{t ? ` · ${t.name}` : ""}
+                        <p className={cn("break-words text-sm font-semibold", b.done && "line-through opacity-60")}>{s?.name ?? "Disciplina removida"}</p>
+                        <div className="break-words text-xs text-muted-foreground">{contentLines?.length
+                          ? contentLines.map((line, index) => <span className="block" key={`${line}-${index}`}>{line}</span>)
+                          : contentPath || "Conteúdo geral"}</div>
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", b.kind === "questoes" ? "bg-accent text-accent-foreground" : "bg-secondary text-secondary-foreground")}>{KIND_LABEL[b.kind]}</span>
+                          {fmtMinutes(b.minutes)}
                         </p>
                       </div>
-                      <Button size="icon" variant="ghost" aria-label="Editar bloco" title="Editar bloco" onClick={() => setEditing(b)}><Pencil /></Button>
+                      <Button size="icon" variant="ghost" aria-label="Editar bloco" title="Editar bloco" onClick={() => setEditing({ block: b })}><Pencil /></Button>
+                      <Button size="icon" variant="ghost" aria-label="Excluir bloco" title="Excluir bloco" onClick={() => setDeleteBlock(b)}><Trash2 /></Button>
                       {!b.done ? (
                         <Button
                           size="icon"
@@ -165,7 +200,7 @@ function PlannerPage() {
                           className="rounded-xl"
                           aria-label="Estudar este bloco"
                           onClick={() => {
-                            planStudy({ subjectId: b.subjectId, topicId: b.topicId, kind: b.kind, blockId: b.id, minutes: b.minutes });
+                            planStudy({ subjectId: b.subjectId, topicId: b.topicId, ...(b.subtopicId !== undefined ? { subtopicId: b.subtopicId } : {}), ...(b.subtopicName ? { subtopicName: b.subtopicName } : {}), ...(b.contents ? { contents: b.contents } : {}), kind: b.kind, blockId: b.id, minutes: b.minutes });
                             void navigate({ to: "/estudar" });
                           }}
                         >
@@ -177,7 +212,7 @@ function PlannerPage() {
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">Dia sem blocos (disponibilidade zero).</p>
+              <p className="text-sm text-muted-foreground">Dia sem blocos.</p>
             )}
           </Panel>
 
@@ -223,7 +258,7 @@ function PlannerPage() {
         })}</div>
         <p className="mt-3 text-xs text-muted-foreground">Seleção válida para o próximo cronograma. Para mudar o atual, use o lápis no bloco.</p>
       </Panel>
-      {editing ? <PlanEditor key={editing.id} block={editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? <PlanEditor key={editing.block.id} {...editing} onClose={() => setEditing(null)} /> : null}
       <Panel title="Ordem de prioridade" action={<Link to="/prf" className="text-xs font-medium text-primary">Editar disciplinas</Link>}>
         <ol className="space-y-2">
           {ranking.map(({ s, final, p }, i) => (
@@ -274,6 +309,18 @@ function PlannerPage() {
         description="O planejamento existente, incluindo blocos marcados como feitos, será trocado por uma nova distribuição para os próximos 7 dias a partir de hoje."
         confirmLabel="Substituir"
         onConfirm={apply}
+      />
+      <ConfirmDialog
+        open={deleteBlock !== null}
+        onOpenChange={(open) => { if (!open) setDeleteBlock(null); }}
+        title="Excluir este bloco?"
+        description="Apenas este bloco será removido do cronograma. Os demais blocos e dias permanecerão iguais."
+        confirmLabel="Excluir bloco"
+        onConfirm={() => {
+          const current = useApp.getState().plan;
+          if (current && deleteBlock) setPlan({ ...current, blocks: current.blocks.filter((block) => block.id !== deleteBlock.id) });
+          setDeleteBlock(null);
+        }}
       />
     </div>
   );

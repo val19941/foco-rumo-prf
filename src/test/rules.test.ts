@@ -59,6 +59,19 @@ describe("priorização e cronograma", () => {
     const alloc = allocateBlocks([{ id: "a", score: 10 }, { id: "b", score: 1 }, { id: "c", score: 1 }, { id: "d", score: 1 }, { id: "e", score: 1 }], 20);
     expect(Math.max(...alloc.values())).toBeLessThanOrEqual(5);
   });
+  it("preenche todos os blocos e preserva os pesos quando há menos de quatro disciplinas", () => {
+    const alloc = allocateBlocks([{ id: "a", score: 10 }, { id: "b", score: 1 }, { id: "c", score: 1 }], 20);
+    expect([...alloc.values()].reduce((sum, count) => sum + count, 0)).toBe(20);
+    expect(alloc.get("a")).toBeGreaterThan(Math.max(alloc.get("b") ?? 0, alloc.get("c") ?? 0));
+  });
+  it("usa apenas sessões de revisão para calcular a recência", () => {
+    const [subject] = createSeedSubjects();
+    const startedAt = new Date(now.getTime() - DAY).toISOString();
+    const study = { id: "study", startedAt, subjectId: subject!.id, kind: "teoria" } as Session;
+    const review = { ...study, id: "review", kind: "revisao" as const };
+    expect(subjectStats(subject!, [study]).lastReview).toBeNull();
+    expect(subjectStats(subject!, [review]).lastReview).toEqual(new Date(startedAt));
+  });
   it("não repete a mesma disciplina em blocos seguidos", () => {
     let n = 0;
     const blocks = generateWeekPlan({

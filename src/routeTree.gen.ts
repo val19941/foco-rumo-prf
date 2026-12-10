@@ -18,6 +18,7 @@ import { Route as EstudarRouteImport } from './routes/estudar'
 import { Route as MedicacaoRouteImport } from './routes/medicacao'
 import { Route as OrientadorRouteImport } from './routes/orientador'
 import { Route as PlanejadorRouteImport } from './routes/planejador'
+import { Route as PraticaDesempenhoRouteImport } from './routes/pratica-desempenho'
 import { Route as RevisoesRouteImport } from './routes/revisoes'
 import { Route as PrfIndexRouteImport } from './routes/prf.index'
 import { Route as PrfSubjectIdRouteImport } from './routes/prf.$subjectId'
@@ -67,6 +68,11 @@ const PlanejadorRoute = PlanejadorRouteImport.update({
   path: '/planejador',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PraticaDesempenhoRoute = PraticaDesempenhoRouteImport.update({
+  id: '/pratica-desempenho',
+  path: '/pratica-desempenho',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RevisoesRoute = RevisoesRouteImport.update({
   id: '/revisoes',
   path: '/revisoes',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/medicacao': typeof MedicacaoRoute
   '/orientador': typeof OrientadorRoute
   '/planejador': typeof PlanejadorRoute
+  '/pratica-desempenho': typeof PraticaDesempenhoRoute
   '/revisoes': typeof RevisoesRoute
   '/prf/$subjectId': typeof PrfSubjectIdRoute
   '/prf/': typeof PrfIndexRoute
@@ -107,6 +114,7 @@ export interface FileRoutesByTo {
   '/medicacao': typeof MedicacaoRoute
   '/orientador': typeof OrientadorRoute
   '/planejador': typeof PlanejadorRoute
+  '/pratica-desempenho': typeof PraticaDesempenhoRoute
   '/revisoes': typeof RevisoesRoute
   '/prf/$subjectId': typeof PrfSubjectIdRoute
   '/prf': typeof PrfIndexRoute
@@ -122,6 +130,7 @@ export interface FileRoutesById {
   '/medicacao': typeof MedicacaoRoute
   '/orientador': typeof OrientadorRoute
   '/planejador': typeof PlanejadorRoute
+  '/pratica-desempenho': typeof PraticaDesempenhoRoute
   '/revisoes': typeof RevisoesRoute
   '/prf/$subjectId': typeof PrfSubjectIdRoute
   '/prf/': typeof PrfIndexRoute
@@ -138,6 +147,7 @@ export interface FileRouteTypes {
     | '/medicacao'
     | '/orientador'
     | '/planejador'
+    | '/pratica-desempenho'
     | '/revisoes'
     | '/prf/$subjectId'
     | '/prf/'
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/medicacao'
     | '/orientador'
     | '/planejador'
+    | '/pratica-desempenho'
     | '/revisoes'
     | '/prf/$subjectId'
     | '/prf'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/medicacao'
     | '/orientador'
     | '/planejador'
+    | '/pratica-desempenho'
     | '/revisoes'
     | '/prf/$subjectId'
     | '/prf/'
@@ -181,6 +193,7 @@ export interface RootRouteChildren {
   MedicacaoRoute: typeof MedicacaoRoute
   OrientadorRoute: typeof OrientadorRoute
   PlanejadorRoute: typeof PlanejadorRoute
+  PraticaDesempenhoRoute: typeof PraticaDesempenhoRoute
   RevisoesRoute: typeof RevisoesRoute
   PrfSubjectIdRoute: typeof PrfSubjectIdRoute
   PrfIndexRoute: typeof PrfIndexRoute
@@ -251,6 +264,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanejadorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pratica-desempenho': {
+      id: '/pratica-desempenho'
+      path: '/pratica-desempenho'
+      fullPath: '/pratica-desempenho'
+      preLoaderRoute: typeof PraticaDesempenhoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/revisoes': {
       id: '/revisoes'
       path: '/revisoes'
@@ -285,6 +305,7 @@ const rootRouteChildren: RootRouteChildren = {
   MedicacaoRoute: MedicacaoRoute,
   OrientadorRoute: OrientadorRoute,
   PlanejadorRoute: PlanejadorRoute,
+  PraticaDesempenhoRoute: PraticaDesempenhoRoute,
   RevisoesRoute: RevisoesRoute,
   PrfSubjectIdRoute: PrfSubjectIdRoute,
   PrfIndexRoute: PrfIndexRoute,
@@ -299,6 +320,20 @@ declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
+
+import type { getRouter } from './router.tsx'
+
+import type { startInstance } from './start.ts'
+
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+
+    router: Awaited<ReturnType<typeof getRouter>>
+
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }
